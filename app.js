@@ -3,7 +3,7 @@ import * as lock from './lock.js';
 import * as per from './period.js';
 
 let PAYDAY = 1, PERIODS = [];
-const loadPeriods = async () => { PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
+const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
 const curP = () => per.periodFor(today(), PAYDAY, PERIODS);
 const prevP = p => per.previous(p, PAYDAY, PERIODS);
 const short = s => { const [y, m, d] = s.split('-'); return `${+d} ${MON[m - 1]}`; };
@@ -59,7 +59,16 @@ function topStores(list, n = 5) {
   if (!Object.keys(c).length) for (const e of list) c[e.store] = (c[e.store] || 0) + 1;
   return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
 }
-const rememberedCat = (list, store) => (list.find(e => e.store.toLowerCase() === store.toLowerCase()) || {}).category || '';
+let STORECATS = {};
+// A store's default category: the one you set by hand, otherwise the one used most for that store (newest wins a tie).
+const rememberedCat = (list, store) => {
+  const k = store.toLowerCase();
+  if (STORECATS[k]) return STORECATS[k];
+  const c = {}; let best = '';
+  for (const e of list) if (e.store.toLowerCase() === k) { c[e.category] = (c[e.category] || 0) + 1; if (!best) best = e.category; }
+  for (const [cat, n] of Object.entries(c)) if (n > c[best]) best = cat;
+  return best;
+};
 function sumBy(list, key) {
   const m = {};
   for (const e of list) m[e[key]] = (m[e[key]] || 0) + e.amount;
@@ -183,6 +192,7 @@ async function Spend(arg) {
     const remembered = d.store && !d.newStore ? rememberedCat(all, d.store) : '';
     if (d.store && !d.cat) d.cat = remembered || '';
     const showCats = d.changeCat || !d.cat;
+    const mk = d.store && !d.newStore && d.cat && remembered && d.cat !== remembered ? `<button type="button" class="link" id="mkdef" style="text-align:left">Make ${esc(d.cat)} the default for ${esc(d.store)}</button>` : '';
     form.innerHTML = `
       <div class="row between"><div class="col"><a class="back" href="#/expenses">${svg(ICON.back, 18, 2)} Expenses</a><h1>${editing ? 'Edit expense' : 'Add expense'}</h1></div></div>
       <div class="amount"><label for="amount" class="sub">Amount</label><div class="line"><span class="r">R</span><input id="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amount)}"></div></div>
@@ -190,7 +200,7 @@ async function Spend(arg) {
         <div class="chips wrap" id="stores">${shown.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
         ${d.newStore ? `<input type="text" id="newstore" placeholder="Type to search or add a store" value="${esc(d.store)}" autocomplete="off"><div class="chips wrap" id="sugg"></div>` : ''}</div>
       ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${(topC().includes(d.cat) || !d.cat ? topC() : [...topC(), d.cat]).map(c => chip(c, !d.newCat && d.cat === c, `data-c="${esc(c)}"`)).join('')}${chip('+ More or new', d.newCat, 'data-newcat="1"').replace('class="chip"', 'class="chip dash"')}</div>${d.newCat ? `<input type="text" id="newcat" placeholder="Type to search or add a category" value="${esc(d.newCatText)}" autocomplete="off"><div class="chips wrap" id="csugg"></div>` : ''}<a class="link" href="#/categories">Edit categories</a></div>`
-        : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered ? ', remembered for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>`}
+        : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered && remembered === d.cat ? ', default for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>${mk}`}
       <div class="col" style="gap:8px"><span class="sub">Date</span>
         <div class="chips" id="dates">${chip('Today', d.dateMode === 'today', 'data-d="today"')}${chip('Yesterday', d.dateMode === 'yesterday', 'data-d="yesterday"')}${chip('Pick date', d.dateMode === 'pick', 'data-d="pick"')}</div>
         ${d.dateMode === 'pick' ? `<input type="date" id="date" value="${d.date}" max="${today()}">` : ''}</div>
@@ -251,6 +261,11 @@ async function Spend(arg) {
         d.cat = b.dataset.pick; d.newCat = false; d.newCatText = ''; d.changeCat = false;
       }));
     }
+    const mkd = $('#mkdef', form);
+    if (mkd) mkd.addEventListener('click', async () => {
+      grab(); STORECATS[d.store.toLowerCase()] = d.cat; await db.setSetting('storeCats', STORECATS);
+      toast(`${d.cat} is now the default for ${d.store}`); draw(document);
+    });
     const ch = $('#chcat', form); if (ch) ch.addEventListener('click', go(() => { d.changeCat = true; }));
     $('#dates', form).addEventListener('click', go(e => {
       const b = e.target.closest('.chip'); if (!b) return;
