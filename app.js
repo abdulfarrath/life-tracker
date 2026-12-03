@@ -174,6 +174,7 @@ async function Spend(arg) {
   const html = `<div id="form" style="display:flex;flex-direction:column;gap:16px"></div>`;
   function draw(root) {
     const form = $('#form', root);
+    const shown = !d.newStore && d.store && !stores.includes(d.store) ? [...stores, d.store] : stores;
     const remembered = d.store && !d.newStore ? rememberedCat(all, d.store) : '';
     if (d.store && !d.cat) d.cat = remembered || '';
     const showCats = d.changeCat || !d.cat;
@@ -181,8 +182,8 @@ async function Spend(arg) {
       <div class="row between"><div class="col"><a class="back" href="#/expenses">${svg(ICON.back, 18, 2)} Expenses</a><h1>${editing ? 'Edit expense' : 'Add expense'}</h1></div></div>
       <div class="amount"><label for="amount" class="sub">Amount</label><div class="line"><span class="r">R</span><input id="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amount)}"></div></div>
       <div class="col" style="gap:8px"><span class="sub">Store, your most used</span>
-        <div class="chips wrap" id="stores">${stores.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
-        ${d.newStore ? `<input type="text" id="newstore" placeholder="Store name" value="${esc(d.store)}" autocomplete="off">` : ''}</div>
+        <div class="chips wrap" id="stores">${shown.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
+        ${d.newStore ? `<input type="text" id="newstore" placeholder="Type to search or add a store" value="${esc(d.store)}" autocomplete="off"><div class="chips wrap" id="sugg"></div>` : ''}</div>
       ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${(CATS.includes(d.cat) || !d.cat ? CATS : [...CATS, d.cat]).map(c => chip(c, d.cat === c, `data-c="${esc(c)}"`)).join('')}${chip('+ New', false, 'data-newcat="1"').replace('class="chip"', 'class="chip dash"')}</div><a class="link" href="#/categories">Edit categories</a></div>`
         : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered ? ', remembered for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>`}
       <div class="col" style="gap:8px"><span class="sub">Date</span>
@@ -210,6 +211,22 @@ async function Spend(arg) {
       if (b.dataset.new) { d.newStore = true; d.store = ''; d.cat = ''; }
       else { d.newStore = false; d.store = b.dataset.s; d.cat = ''; d.changeCat = false; }
     }));
+    const ns = $('#newstore', form);
+    if (ns) {
+      const cnt = {}; for (const e of all) cnt[e.store] = (cnt[e.store] || 0) + 1;
+      const names = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+      const sugg = $('#sugg', form);
+      const show = () => {
+        const q = ns.value.trim().toLowerCase();
+        const hits = (q ? names.filter(n => n.toLowerCase().includes(q) && n.toLowerCase() !== q) : names.filter(n => !stores.includes(n))).slice(0, 6);
+        sugg.innerHTML = hits.map(n => chip(n, false, `data-pick="${esc(n)}"`)).join('');
+      };
+      show(); ns.addEventListener('input', show);
+      sugg.addEventListener('click', go(e => {
+        const b = e.target.closest('.chip'); if (!b) return;
+        d.store = b.dataset.pick; d.newStore = false; d.cat = ''; d.changeCat = false;
+      }));
+    }
     const cats = $('#cats', form); if (cats) cats.addEventListener('click', go(e => {
       const b = e.target.closest('.chip'); if (!b) return;
       if (b.dataset.newcat) {
@@ -239,7 +256,8 @@ async function Spend(arg) {
       grab();
       const amount = parseFloat(String(d.amount).replace(/\s/g, '').replace(',', '.'));
       if (!(amount > 0)) { toast('Enter the amount first'); $('#amount').focus(); return; }
-      const store = (d.store || '').trim();
+      let store = (d.store || '').trim();
+      store = (all.find(e => e.store.toLowerCase() === store.toLowerCase()) || { store }).store;
       if (!store) { toast('Choose or type a store'); return; }
       const cat = d.cat || rememberedCat(all, store);
       if (!cat) { toast('Choose a category'); return; }
