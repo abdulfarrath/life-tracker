@@ -2,7 +2,8 @@ import * as db from './db.js';
 import * as lock from './lock.js';
 
 /* ---------- helpers ---------- */
-const CATS = ['Groceries', 'Fuel', 'Kids', 'Home', 'Eating out', 'Medical', 'Other'];
+let CATS = ['Groceries', 'Fuel', 'Kids', 'Home', 'Eating out', 'Medical'];
+const saveCats = () => db.setSetting('cats', CATS);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const $ = (s, r = document) => r.querySelector(s);
@@ -112,6 +113,7 @@ async function Expenses() {
   const [from, to] = periodRange();
   const inPeriod = all.filter(e => e.date >= from && e.date <= to);
   const stores = topStores(all, 8);
+  const catList = [...CATS, ...[...new Set(all.map(e => e.category))].filter(c => !CATS.includes(c))];
   const list = inPeriod.filter(e => (F.store === 'All' || e.store === F.store) && (F.cat === 'All' || e.category === F.cat));
   const byStore = sumBy(list, 'store'), sum = total(list), max = byStore[0] ? byStore[0][1] : 1;
   const shown = byStore.slice(0, 4), rest = byStore.slice(4).reduce((s, x) => s + x[1], 0);
@@ -122,7 +124,7 @@ async function Expenses() {
     <div class="chips" data-f="period">${P.map(([k, l]) => chip(l, F.period === k, `data-v="${k}"`)).join('')}</div>
     ${F.period === 'custom' ? `<div class="row"><label class="f" style="flex:1">From<input type="date" id="from" value="${F.from}"></label><label class="f" style="flex:1">To<input type="date" id="to" value="${F.to}"></label></div>` : ''}
     <div class="chips" data-f="store">${['All', ...stores].map(s => chip(s === 'All' ? 'All stores' : s, F.store === s, `data-v="${esc(s)}"`)).join('')}</div>
-    <div class="chips" data-f="cat">${['All', ...CATS].map(s => chip(s === 'All' ? 'All categories' : s, F.cat === s, `data-v="${esc(s)}"`)).join('')}</div>
+    <div class="chips" data-f="cat">${['All', ...catList].map(s => chip(s === 'All' ? 'All categories' : s, F.cat === s, `data-v="${esc(s)}"`)).join('')}</div>
     <div class="card">
       <span class="sub">${periodTitle()}${F.store !== 'All' ? ', ' + esc(F.store) : ', all stores'}${F.cat !== 'All' ? ', ' + esc(F.cat) : ''}</span>
       <span class="big">${money(sum)}</span>
@@ -173,7 +175,7 @@ async function Spend(arg) {
       <div class="col" style="gap:8px"><span class="sub">Store, your most used</span>
         <div class="chips wrap" id="stores">${stores.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
         ${d.newStore ? `<input type="text" id="newstore" placeholder="Store name" value="${esc(d.store)}" autocomplete="off">` : ''}</div>
-      ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${CATS.map(c => chip(c, d.cat === c, `data-c="${c}"`)).join('')}</div></div>`
+      ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${(CATS.includes(d.cat) || !d.cat ? CATS : [...CATS, d.cat]).map(c => chip(c, d.cat === c, `data-c="${esc(c)}"`)).join('')}${chip('+ New', false, 'data-newcat="1"').replace('class="chip"', 'class="chip dash"')}</div><a class="link" href="#/categories">Edit categories</a></div>`
         : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered ? ', remembered for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>`}
       <div class="col" style="gap:8px"><span class="sub">Date</span>
         <div class="chips" id="dates">${chip('Today', d.dateMode === 'today', 'data-d="today"')}${chip('Yesterday', d.dateMode === 'yesterday', 'data-d="yesterday"')}${chip('Pick date', d.dateMode === 'pick', 'data-d="pick"')}</div>
@@ -200,7 +202,15 @@ async function Spend(arg) {
       if (b.dataset.new) { d.newStore = true; d.store = ''; d.cat = ''; }
       else { d.newStore = false; d.store = b.dataset.s; d.cat = ''; d.changeCat = false; }
     }));
-    const cats = $('#cats', form); if (cats) cats.addEventListener('click', go(e => { const b = e.target.closest('.chip'); if (b) { d.cat = b.dataset.c; d.changeCat = false; } }));
+    const cats = $('#cats', form); if (cats) cats.addEventListener('click', go(e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      if (b.dataset.newcat) {
+        const n = (prompt('New category name') || '').trim(); if (!n) return;
+        const hit = CATS.find(c => c.toLowerCase() === n.toLowerCase());
+        if (!hit) { CATS.push(n); saveCats(); }
+        d.cat = hit || n; d.changeCat = false;
+      } else { d.cat = b.dataset.c; d.changeCat = false; }
+    }));
     const ch = $('#chcat', form); if (ch) ch.addEventListener('click', go(() => { d.changeCat = true; }));
     $('#dates', form).addEventListener('click', go(e => {
       const b = e.target.closest('.chip'); if (!b) return;
@@ -221,8 +231,10 @@ async function Spend(arg) {
       grab();
       const amount = parseFloat(String(d.amount).replace(/\s/g, '').replace(',', '.'));
       if (!(amount > 0)) { toast('Enter the amount first'); $('#amount').focus(); return; }
-      const store = (d.store || '').trim() || 'Other store';
-      const cat = d.cat || rememberedCat(all, store) || 'Other';
+      const store = (d.store || '').trim();
+      if (!store) { toast('Choose or type a store'); return; }
+      const cat = d.cat || rememberedCat(all, store);
+      if (!cat) { toast('Choose a category'); return; }
       let receiptId = d.receiptId;
       if (d.file) { if (editing && editing.receiptId) await db.del('receipts', editing.receiptId); receiptId = await db.add('receipts', { blob: await shrink(d.file) }); }
       else if (editing && editing.receiptId && !d.receiptId) await db.del('receipts', editing.receiptId);
@@ -244,6 +256,7 @@ async function More() {
     <h1>More</h1>
     <div class="list">
       <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/categories"><span class="col"><span class="t">Categories</span><span class="s">Add, rename or remove spending categories</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/lock"><span class="col"><span class="t">Fingerprint and PIN lock</span><span class="s">Keep the app private</span></span><span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></a>
     </div>
     <div class="card"><h2>Monthly budget</h2>
@@ -261,6 +274,47 @@ async function More() {
 async function Soon(name) {
   const text = { food: 'Recipes, takeaway menus and the kitchen guide', games: 'Games, collectables and the Minecraft guide' }[name];
   return { html: `<h1>${name === 'food' ? 'Food' : 'Games'}</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+}
+
+/* ---------- Categories ---------- */
+async function Categories() {
+  const all = await expenses(), use = {};
+  all.forEach(e => { use[e.category] = (use[e.category] || 0) + 1; });
+  const extra = Object.keys(use).filter(c => !CATS.includes(c));
+  const row = (c, listed) => `<div class="item"><span class="col"><span class="t">${esc(c)}</span><span class="s">${use[c] || 0} expense${use[c] === 1 ? '' : 's'}${listed ? '' : ', not in your list'}</span></span><span class="row" style="gap:0"><button class="link" data-ren="${esc(c)}" style="padding:0 10px">Rename</button><button class="link" data-del="${esc(c)}" style="padding:0 10px;color:var(--red)">${listed ? 'Remove' : 'Ignore'}</button></span></div>`;
+  return { html: `
+    <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Categories</h1></div>
+    <div class="row"><input type="text" id="nc" placeholder="New category" autocomplete="off"><button class="btn" id="add" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Add</button></div>
+    <div class="list">${CATS.map(c => row(c, true)).join('') || '<div class="empty">No categories yet.</div>'}</div>
+    ${extra.length ? `<div class="col"><h2>On older entries only</h2><span class="note">These names are on saved expenses but not in your list. Rename one to move those expenses to a category you keep, for example rename "Other" to "Home".</span></div><div class="list">${extra.map(c => row(c, false)).join('')}</div>` : ''}
+    <p class="note">Removing a category does not delete expenses. They keep the name until you rename it.</p>`,
+  bind(root) {
+    const add = async () => {
+      const n = $('#nc', root).value.trim(); if (!n) return;
+      if (CATS.some(c => c.toLowerCase() === n.toLowerCase())) return toast('Already in the list');
+      CATS.push(n); await saveCats(); render(true);
+    };
+    $('#add', root).addEventListener('click', add);
+    $('#nc', root).addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    root.addEventListener('click', async e => {
+      const rn = e.target.closest('[data-ren]'), dl = e.target.closest('[data-del]');
+      if (rn) {
+        const old = rn.dataset.ren, n = (prompt('Rename category', old) || '').trim();
+        if (!n || n === old) return;
+        for (const x of all) if (x.category === old) await db.put('expenses', { ...x, category: n });
+        const i = CATS.indexOf(old);
+        if (CATS.some(c => c.toLowerCase() === n.toLowerCase() && c !== old)) { if (i >= 0) CATS.splice(i, 1); }
+        else if (i >= 0) CATS[i] = n; else CATS.push(n);
+        await saveCats(); toast('Renamed'); render(true);
+      }
+      if (dl) {
+        const c = dl.dataset.del, i = CATS.indexOf(c);
+        if (i < 0) return toast('Rename it to move those expenses to another category');
+        if (!confirm(`Remove "${c}" from your list?` + (use[c] ? ` ${use[c]} expense(s) keep this name.` : ''))) return;
+        CATS.splice(i, 1); await saveCats(); render(true);
+      }
+    });
+  } };
 }
 
 /* ---------- Backup ---------- */
@@ -289,7 +343,7 @@ async function Backup() {
     $('#rf', root).addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       if (!confirm('Replace everything in the app with this backup?')) return;
-      try { await db.importAll(JSON.parse(await f.text())); toast('Restored'); location.hash = '#/home'; render(true); }
+      try { await db.importAll(JSON.parse(await f.text())); CATS = await db.getSetting('cats', CATS); toast('Restored'); location.hash = '#/home'; render(true); }
       catch (err) { toast(err.message || 'Could not read that file'); }
     });
   } };
@@ -374,7 +428,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
 async function render(keepScroll) {
@@ -393,6 +447,7 @@ async function render(keepScroll) {
 (async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  CATS = await db.getSetting('cats', CATS);
   if (await lock.isEnabled()) await showLock();
   window.addEventListener('hashchange', () => render());
   render();
