@@ -1,0 +1,404 @@
+import * as db from './db.js';
+import * as lock from './lock.js';
+
+/* ---------- helpers ---------- */
+const CATS = ['Groceries', 'Fuel', 'Kids', 'Home', 'Eating out', 'Medical', 'Other'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => iso(new Date());
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+const money = (n, dec) => {
+  const [i, f] = (Number(n) || 0).toFixed(2).split('.');
+  return 'R ' + i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (dec || f !== '00' ? '.' + f : '');
+};
+const dayLabel = s => {
+  if (s === today()) return 'Today';
+  if (s === addDays(today(), -1)) return 'Yesterday';
+  const [y, m, d] = s.split('-');
+  return `${+d} ${MON[m - 1]}` + (y !== String(new Date().getFullYear()) ? ' ' + y : '');
+};
+const svg = (p, s = 24, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ICON = {
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  spend: '<path d="M3 7.5h16a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7.5L5.5 4H17"/><circle cx="16.5" cy="13.8" r="1.1"/>',
+  food: '<path d="M7 3v7M4 3v5a3 3 0 0 0 6 0V3M7 10v11"/><path d="M17 21V3c-2.5 1.5-4 4.5-4 8h4"/>',
+  games: '<path d="M7 7h10a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.5l-2-2h-3l-2 2H7a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z"/><path d="M7.5 10v4M5.5 12h4"/><path d="M15.5 11h.01M17.5 13h.01"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  fp: '<path d="M12 11v4a4 4 0 0 1-1 2.600"/><path d="M8 11a4 4 0 0 1 8 0v2"/><path d="M5 11a7 7 0 0 1 14 0v3"/><path d="M8 15v1a8 8 0 0 0 1.500 4.500"/><path d="M16 15a12 12 0 0 1-1 4"/>',
+};
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+const chip = (label, on, attrs = '') => `<button type="button" class="chip" aria-pressed="${on ? 'true' : 'false'}" ${attrs}>${esc(label)}</button>`;
+
+/* ---------- data helpers ---------- */
+async function expenses() { return (await db.getAll('expenses')).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id); }
+function topStores(list, n = 5) {
+  const cutoff = addDays(today(), -120), c = {};
+  for (const e of list) if (e.date >= cutoff) c[e.store] = (c[e.store] || 0) + 1;
+  if (!Object.keys(c).length) for (const e of list) c[e.store] = (c[e.store] || 0) + 1;
+  return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+}
+const rememberedCat = (list, store) => (list.find(e => e.store.toLowerCase() === store.toLowerCase()) || {}).category || '';
+function sumBy(list, key) {
+  const m = {};
+  for (const e of list) m[e[key]] = (m[e[key]] || 0) + e.amount;
+  return Object.entries(m).sort((a, b) => b[1] - a[1]);
+}
+const total = list => list.reduce((s, e) => s + e.amount, 0);
+
+/* ---------- Home ---------- */
+async function Home() {
+  const all = await expenses();
+  const budget = await db.getSetting('budget', 24000);
+  const now = new Date(), ym = today().slice(0, 7);
+  const month = all.filter(e => e.date.startsWith(ym));
+  const spent = total(month), left = budget - spent;
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+  const pct = Math.min(100, budget ? spent / budget * 100 : 0);
+  const top = sumBy(month, 'category')[0];
+  const last = await db.getSetting('lastBackup', null);
+  const stale = all.length && (!last || Date.now() - last > 14 * 864e5);
+  return { html: `
+    <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
+    <div class="card">
+      <span class="sub">Spent in ${MONTHS[now.getMonth()]}</span>
+      <div class="row between"><span class="big">${money(spent)}</span><span class="sub">of ${money(budget)}</span></div>
+      <div class="prog"><i style="width:${pct}%${left < 0 ? ';background:#E0605A' : ''}"></i></div>
+      <span class="${left < 0 ? 'pill red' : 'pill green'}" style="align-self:flex-start">${left < 0 ? money(-left) + ' over budget' : money(left) + ' left, ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' to go'}</span>
+    </div>
+    <div class="card"><span class="sub">Top category</span>
+      <div class="row between"><span class="big" style="font-size:22px">${top ? money(top[1]) : '-'}</span><span class="sub">${top ? esc(top[0]) + ', ' + Math.round(top[1] / spent * 100) + '%' : 'Nothing yet'}</span></div></div>
+    ${stale ? `<a href="#/backup" class="warn" style="text-decoration:none">${last ? 'Your last backup is over 2 weeks old.' : 'You have not backed up yet.'} Tap to back up.</a>` : ''}
+    <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
+    <div class="col"><h2>Latest</h2></div>
+    ${rows(all.slice(0, 3)) }` };
+}
+function rows(list) {
+  if (!list.length) return '<div class="list"><div class="empty">No expenses yet. Tap Add expense to start.</div></div>';
+  return '<div class="list">' + list.map(e => `
+    <a class="item" href="#/spend/${e.id}"><span class="col"><span class="t">${esc(e.store)}</span><span class="s">${esc(e.note ? e.note + ', ' : '')}${esc(e.category)}, ${dayLabel(e.date)}${e.receiptId ? ', receipt' : ''}</span></span><span class="amt">${money(e.amount, true)}</span></a>`).join('') + '</div>';
+}
+
+/* ---------- Expenses ---------- */
+const F = { period: 'month', store: 'All', cat: 'All', from: '', to: '' };
+function periodRange() {
+  const t = new Date(), y = t.getFullYear(), m = t.getMonth();
+  switch (F.period) {
+    case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+    case '3m': return [iso(new Date(y, m - 2, 1)), today()];
+    case 'year': return [`${y}-01-01`, `${y}-12-31`];
+    case 'custom': return [F.from || '0000-01-01', F.to || '9999-12-31'];
+    default: return [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))];
+  }
+}
+function periodTitle() {
+  const t = new Date();
+  return { month: `${MONTHS[t.getMonth()]} ${t.getFullYear()}`, last: (() => { const d = new Date(t.getFullYear(), t.getMonth() - 1, 1); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; })(), '3m': 'Last 3 months', year: String(t.getFullYear()), custom: `${F.from ? dayLabel(F.from) : 'Start'} to ${F.to ? dayLabel(F.to) : 'now'}` }[F.period];
+}
+async function Expenses() {
+  const all = await expenses();
+  const [from, to] = periodRange();
+  const inPeriod = all.filter(e => e.date >= from && e.date <= to);
+  const stores = topStores(all, 8);
+  const list = inPeriod.filter(e => (F.store === 'All' || e.store === F.store) && (F.cat === 'All' || e.category === F.cat));
+  const byStore = sumBy(list, 'store'), sum = total(list), max = byStore[0] ? byStore[0][1] : 1;
+  const shown = byStore.slice(0, 4), rest = byStore.slice(4).reduce((s, x) => s + x[1], 0);
+  const P = [['month', 'This month'], ['last', 'Last month'], ['3m', '3 months'], ['year', 'This year'], ['custom', 'Pick dates']];
+  return { html: `
+    <div class="head"><div class="col"><span class="sub">${list.length} expense${list.length === 1 ? '' : 's'}</span><h1>Expenses</h1></div>
+      <a class="fab" href="#/spend" aria-label="Add expense">${svg(ICON.plus, 22, 2)}</a></div>
+    <div class="chips" data-f="period">${P.map(([k, l]) => chip(l, F.period === k, `data-v="${k}"`)).join('')}</div>
+    ${F.period === 'custom' ? `<div class="row"><label class="f" style="flex:1">From<input type="date" id="from" value="${F.from}"></label><label class="f" style="flex:1">To<input type="date" id="to" value="${F.to}"></label></div>` : ''}
+    <div class="chips" data-f="store">${['All', ...stores].map(s => chip(s === 'All' ? 'All stores' : s, F.store === s, `data-v="${esc(s)}"`)).join('')}</div>
+    <div class="chips" data-f="cat">${['All', ...CATS].map(s => chip(s === 'All' ? 'All categories' : s, F.cat === s, `data-v="${esc(s)}"`)).join('')}</div>
+    <div class="card">
+      <span class="sub">${periodTitle()}${F.store !== 'All' ? ', ' + esc(F.store) : ', all stores'}${F.cat !== 'All' ? ', ' + esc(F.cat) : ''}</span>
+      <span class="big">${money(sum)}</span>
+      ${shown.length && F.store === 'All' ? `<div style="display:flex;flex-direction:column;gap:7px;margin-top:4px">${shown.map(([s, v]) => `<div class="bar"><span>${esc(s)}</span><div class="tr"><i style="width:${v / max * 100}%"></i></div><b>${money(v)}</b></div>`).join('')}${rest ? `<div class="bar" style="color:var(--grey)"><span>Other stores</span><div class="tr"><i style="width:${rest / max * 100}%;background:#8C938F"></i></div><b>${money(rest)}</b></div>` : ''}</div>` : ''}
+    </div>
+    <div class="col"><h2>Entries</h2></div>
+    ${rows(list.slice(0, 200))}`,
+  bind(root) {
+    $$('.chips[data-f]', root).forEach(c => c.addEventListener('click', e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      F[c.dataset.f] = b.dataset.v; render(true);
+    }));
+    const f = $('#from', root), t = $('#to', root);
+    if (f) f.addEventListener('change', () => { F.from = f.value; render(true); });
+    if (t) t.addEventListener('change', () => { F.to = t.value; render(true); });
+  } };
+}
+
+/* ---------- Add / edit expense ---------- */
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file), s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+  } catch { return file; }
+}
+async function Spend(arg) {
+  const all = await expenses();
+  const editing = arg ? all.find(e => e.id === +arg) : null;
+  const stores = topStores(all, 5);
+  const d = editing ? {
+    id: editing.id, amount: String(editing.amount), store: editing.store, newStore: !stores.includes(editing.store), cat: editing.category, changeCat: false,
+    date: editing.date, dateMode: editing.date === today() ? 'today' : editing.date === addDays(today(), -1) ? 'yesterday' : 'pick', note: editing.note || '', showNote: !!editing.note,
+    receiptId: editing.receiptId || null, file: null,
+  } : { amount: '', store: '', newStore: false, cat: '', changeCat: false, date: today(), dateMode: 'today', note: '', showNote: false, receiptId: null, file: null };
+  let thumb = null;
+  if (d.receiptId) { const r = await db.get('receipts', d.receiptId); if (r) thumb = URL.createObjectURL(r.blob); }
+  const html = `<div id="form" style="display:flex;flex-direction:column;gap:16px"></div>`;
+  function draw(root) {
+    const form = $('#form', root);
+    const remembered = d.store && !d.newStore ? rememberedCat(all, d.store) : '';
+    if (d.store && !d.cat) d.cat = remembered || '';
+    const showCats = d.changeCat || !d.cat;
+    form.innerHTML = `
+      <div class="row between"><div class="col"><a class="back" href="#/expenses">${svg(ICON.back, 18, 2)} Expenses</a><h1>${editing ? 'Edit expense' : 'Add expense'}</h1></div></div>
+      <div class="amount"><label for="amount" class="sub">Amount</label><div class="line"><span class="r">R</span><input id="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amount)}"></div></div>
+      <div class="col" style="gap:8px"><span class="sub">Store, your most used</span>
+        <div class="chips wrap" id="stores">${stores.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
+        ${d.newStore ? `<input type="text" id="newstore" placeholder="Store name" value="${esc(d.store)}" autocomplete="off">` : ''}</div>
+      ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${CATS.map(c => chip(c, d.cat === c, `data-c="${c}"`)).join('')}</div></div>`
+        : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered ? ', remembered for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>`}
+      <div class="col" style="gap:8px"><span class="sub">Date</span>
+        <div class="chips" id="dates">${chip('Today', d.dateMode === 'today', 'data-d="today"')}${chip('Yesterday', d.dateMode === 'yesterday', 'data-d="yesterday"')}${chip('Pick date', d.dateMode === 'pick', 'data-d="pick"')}</div>
+        ${d.dateMode === 'pick' ? `<input type="date" id="date" value="${d.date}" max="${today()}">` : ''}</div>
+      ${d.showNote ? `<label class="f">Note<input type="text" id="note" value="${esc(d.note)}" autocomplete="off"></label>` : ''}
+      ${thumb || d.file ? `<div class="col" style="gap:8px"><span class="sub">Receipt</span><img class="thumb" id="thumb" alt="Receipt photo" src="${d.file ? URL.createObjectURL(d.file) : thumb}"><button type="button" class="btn ghost" id="rmrec">Remove receipt photo</button></div>` : ''}
+      <div class="row" style="gap:8px">
+        ${d.showNote ? '' : `<button type="button" class="btn ghost" id="addnote">Add note</button>`}
+        <button type="button" class="btn ghost" id="addrec">${svg(ICON.cam, 20)} ${thumb || d.file ? 'Change photo' : 'Receipt photo'}</button>
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save expense'}</button>
+      ${editing ? '<button type="button" class="btn danger" id="del">Delete this expense</button>' : ''}`;
+    bind(form);
+  }
+  function grab() {
+    const a = $('#amount'), n = $('#note'), s = $('#newstore'), dt = $('#date');
+    if (a) d.amount = a.value; if (n) d.note = n.value; if (s) d.store = s.value; if (dt) d.date = dt.value || d.date;
+  }
+  function bind(form) {
+    const go = fn => e => { grab(); fn(e); draw(document); };
+    $('#stores', form).addEventListener('click', go(e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      if (b.dataset.new) { d.newStore = true; d.store = ''; d.cat = ''; }
+      else { d.newStore = false; d.store = b.dataset.s; d.cat = ''; d.changeCat = false; }
+    }));
+    const cats = $('#cats', form); if (cats) cats.addEventListener('click', go(e => { const b = e.target.closest('.chip'); if (b) { d.cat = b.dataset.c; d.changeCat = false; } }));
+    const ch = $('#chcat', form); if (ch) ch.addEventListener('click', go(() => { d.changeCat = true; }));
+    $('#dates', form).addEventListener('click', go(e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      d.dateMode = b.dataset.d;
+      d.date = d.dateMode === 'today' ? today() : d.dateMode === 'yesterday' ? addDays(today(), -1) : d.date;
+    }));
+    const an = $('#addnote', form); if (an) an.addEventListener('click', go(() => { d.showNote = true; }));
+    $('#addrec', form).addEventListener('click', () => $('#file', form).click());
+    $('#file', form).addEventListener('change', e => { grab(); if (e.target.files[0]) { d.file = e.target.files[0]; draw(document); } });
+    const rm = $('#rmrec', form); if (rm) rm.addEventListener('click', go(() => { d.file = null; d.receiptId = null; thumb = null; }));
+    const dl = $('#del', form);
+    if (dl) dl.addEventListener('click', async () => {
+      if (!confirm('Delete this expense?')) return;
+      if (editing.receiptId) await db.del('receipts', editing.receiptId);
+      await db.del('expenses', editing.id); toast('Deleted'); location.hash = '#/expenses';
+    });
+    $('#save', form).addEventListener('click', async () => {
+      grab();
+      const amount = parseFloat(String(d.amount).replace(/\s/g, '').replace(',', '.'));
+      if (!(amount > 0)) { toast('Enter the amount first'); $('#amount').focus(); return; }
+      const store = (d.store || '').trim() || 'Other store';
+      const cat = d.cat || rememberedCat(all, store) || 'Other';
+      let receiptId = d.receiptId;
+      if (d.file) { if (editing && editing.receiptId) await db.del('receipts', editing.receiptId); receiptId = await db.add('receipts', { blob: await shrink(d.file) }); }
+      else if (editing && editing.receiptId && !d.receiptId) await db.del('receipts', editing.receiptId);
+      const rec = { amount: Math.round(amount * 100) / 100, store, category: cat, date: d.date, note: (d.note || '').trim(), receiptId: receiptId || null, created: editing ? editing.created : Date.now() };
+      if (editing) { rec.id = editing.id; await db.put('expenses', rec); } else await db.add('expenses', rec);
+      toast(editing ? 'Saved' : `Saved ${money(rec.amount, true)} at ${store}`);
+      location.hash = '#/expenses';
+    });
+  }
+  return { html, bind(root) { draw(root); if (!editing) setTimeout(() => $('#amount') && $('#amount').focus(), 50); } };
+}
+
+/* ---------- More ---------- */
+async function More() {
+  const budget = await db.getSetting('budget', 24000);
+  const on = await lock.isEnabled();
+  const later = ['Appliances', 'Grades', 'Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars', 'Emergency numbers', 'DB board', 'Software', 'Water readings', 'Windows', 'Computers'];
+  return { html: `
+    <h1>More</h1>
+    <div class="list">
+      <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/lock"><span class="col"><span class="t">Fingerprint and PIN lock</span><span class="s">Keep the app private</span></span><span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></a>
+    </div>
+    <div class="card"><h2>Monthly budget</h2>
+      <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
+    <div class="col" style="gap:8px"><h2>Coming in later rounds</h2><div class="list">${later.map(l => `<div class="item" style="min-height:48px"><span style="color:var(--grey);font-size:14px">${l}</span></div>`).join('')}</div></div>
+    <p class="note">Version 1, round 1. Your data is stored only on this phone.</p>`,
+  bind(root) {
+    $('#sb', root).addEventListener('click', async () => {
+      const v = parseFloat(String($('#budget', root).value).replace(/\s/g, '').replace(',', '.'));
+      if (!(v > 0)) return toast('Enter a number');
+      await db.setSetting('budget', v); toast('Budget saved');
+    });
+  } };
+}
+async function Soon(name) {
+  const text = { food: 'Recipes, takeaway menus and the kitchen guide', games: 'Games, collectables and the Minecraft guide' }[name];
+  return { html: `<h1>${name === 'food' ? 'Food' : 'Games'}</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+}
+
+/* ---------- Backup ---------- */
+async function Backup() {
+  const n = (await db.getAll('expenses')).length;
+  const last = await db.getSetting('lastBackup', null);
+  return { html: `
+    <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Backup</h1></div>
+    <div class="card"><span class="sub">Last backup</span><span class="big" style="font-size:22px">${last ? new Date(last).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'}</span><span class="sub">${n} expense${n === 1 ? '' : 's'} saved on this phone</span></div>
+    <button class="btn big" id="bk">Back up now</button>
+    <p class="note">This makes one file with everything, receipts included. On the share screen that opens, choose <b>Drive</b> to save it to your Google Drive. If no share screen opens, the file downloads to your phone instead.</p>
+    <div class="card"><h2>Restore</h2><span class="note">Choose a backup file. This replaces everything currently in the app.</span>
+      <button class="btn ghost" id="rs">Restore from a file</button><input type="file" id="rf" accept=".json,application/json" hidden></div>
+    <p class="note">Tip: back up after a busy week, and before clearing your browser data or changing phones.</p>`,
+  bind(root) {
+    $('#bk', root).addEventListener('click', async () => {
+      const data = await db.exportAll();
+      const file = new File([JSON.stringify(data)], `life-tracker-backup-${today()}.json`, { type: 'application/json' });
+      const done = async () => { await db.setSetting('lastBackup', Date.now()); toast('Backup saved'); render(true); };
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: 'Life Tracker backup' }); await done(); }
+        catch (e) { if (e.name !== 'AbortError') { download(file); await done(); } }
+      } else { download(file); await done(); }
+    });
+    $('#rs', root).addEventListener('click', () => $('#rf', root).click());
+    $('#rf', root).addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (!confirm('Replace everything in the app with this backup?')) return;
+      try { await db.importAll(JSON.parse(await f.text())); toast('Restored'); location.hash = '#/home'; render(true); }
+      catch (err) { toast(err.message || 'Could not read that file'); }
+    });
+  } };
+}
+function download(file) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove();
+}
+
+/* ---------- Lock settings ---------- */
+async function LockSettings() {
+  const on = await lock.isEnabled(), fp = await lock.hasFingerprint(), can = lock.fingerprintSupported();
+  const pinField = (id, label) => `<label class="f">${label}<input type="password" id="${id}" inputmode="numeric" maxlength="6" autocomplete="off"></label>`;
+  return { html: `
+    <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>App lock</h1></div>
+    ${on ? `
+      <div class="card"><div class="row between"><h2>Lock is on</h2><span class="pill green">On</span></div><span class="note">The app asks for your PIN or fingerprint when you open it, and after a minute away.</span></div>
+      <div class="card"><div class="row between"><div class="col"><h2>Fingerprint</h2><span class="note">${can ? (fp ? 'Added. Your PIN still works as a backup.' : 'Not added yet.') : 'Needs the secure web address. See the README.'}</span></div>${fp ? '<span class="pill green">On</span>' : ''}</div>
+        ${can ? `<button class="btn ghost" id="fp">${fp ? 'Remove fingerprint' : 'Add fingerprint'}</button>` : ''}</div>
+      <div class="card"><h2>Turn the lock off</h2>${pinField('offpin', 'Enter your PIN')}<button class="btn danger" id="off">Turn off lock</button></div>`
+    : `
+      <div class="card"><h2>Choose a PIN</h2><span class="note">4 to 6 digits. You can add your fingerprint afterwards.</span>${pinField('p1', 'PIN')}${pinField('p2', 'Repeat PIN')}<button class="btn" id="on">Turn on lock</button></div>`}
+    <p class="note">The lock keeps people out of the app screen. It does not encrypt the data stored on the phone.</p>`,
+  bind(root) {
+    const again = () => { render(true); };
+    const on_ = $('#on', root);
+    if (on_) on_.addEventListener('click', async () => {
+      const a = $('#p1', root).value, b = $('#p2', root).value;
+      if (!/^\d{4,6}$/.test(a)) return toast('Use 4 to 6 digits');
+      if (a !== b) return toast('The two PINs differ');
+      await lock.setPin(a); toast('Lock is on'); again();
+    });
+    const fp_ = $('#fp', root);
+    if (fp_) fp_.addEventListener('click', async () => {
+      try {
+        if (await lock.hasFingerprint()) await lock.removeFingerprint(); else await lock.enrollFingerprint();
+        again();
+      } catch (e) { toast('Could not set up the fingerprint'); }
+    });
+    const off = $('#off', root);
+    if (off) off.addEventListener('click', async () => {
+      if (!(await lock.checkPin($('#offpin', root).value))) return toast('Wrong PIN');
+      await lock.turnOff(); toast('Lock is off'); again();
+    });
+  } };
+}
+
+/* ---------- Lock screen ---------- */
+let locked = false;
+function showLock() {
+  if (locked) return new Promise(() => {});
+  locked = true;
+  return new Promise(async resolve => {
+    const box = $('#lock'), cfg = await lock.config(), len = cfg.len || 4, hasFp = await lock.hasFingerprint();
+    let pin = '', fails = 0, wait = false, msg = '';
+    const unlock = () => { box.hidden = true; box.innerHTML = ''; locked = false; resolve(); };
+    const tryFp = async () => { try { if (await lock.unlockWithFingerprint()) unlock(); } catch { /* cancelled */ } };
+    const draw = () => {
+      box.hidden = false;
+      box.innerHTML = `
+        <h1>Life Tracker</h1>
+        ${hasFp ? `<button class="fp" id="fpb" aria-label="Use fingerprint">${svg(ICON.fp, 44, 1.6)}</button>` : ''}
+        <div class="sub" id="msg" style="min-height:18px;color:${msg ? 'var(--red)' : 'var(--grey)'}">${msg || 'Enter your PIN'}</div>
+        <div class="dots">${Array.from({ length: len }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button type="button" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('')}</div>`;
+      const fpb = $('#fpb', box); if (fpb) fpb.addEventListener('click', tryFp);
+      $$('.pad button', box).forEach(b => b.addEventListener('click', async () => {
+        if (wait) return;
+        const k = b.dataset.k;
+        if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < len) pin += k;
+        msg = ''; draw();
+        if (pin.length === len) {
+          if (await lock.checkPin(pin)) return unlock();
+          pin = ''; fails++; msg = 'Wrong PIN';
+          if (fails >= 5) { wait = true; msg = 'Too many tries. Wait 30 seconds.'; setTimeout(() => { wait = false; fails = 0; msg = ''; draw(); }, 30000); }
+          draw();
+        }
+      }));
+    };
+    draw();
+    if (hasFp) tryFp();
+  });
+}
+
+/* ---------- router ---------- */
+const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
+const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
+async function render(keepScroll) {
+  const [name, arg] = (location.hash.slice(2) || 'home').split('/');
+  const fn = ROUTES[name] || Home;
+  const view = $('#view'), top = view.scrollTop;
+  const s = await fn(arg);
+  view.innerHTML = s.html;
+  if (s.bind) s.bind(view);
+  view.scrollTop = keepScroll === true ? top : 0;
+  const cur = TAB_OF[name] || 'more';
+  $('#nav').innerHTML = TABS.map(([h, l, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${svg(ICON[i])}${l}</a>`).join('');
+}
+
+/* ---------- start ---------- */
+(async function start() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (await lock.isEnabled()) await showLock();
+  window.addEventListener('hashchange', () => render());
+  render();
+  let away = 0;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) away = Date.now();
+    else if (away && Date.now() - away > 60000 && await lock.isEnabled()) { await showLock(); }
+  });
+})();
