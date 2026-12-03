@@ -164,11 +164,13 @@ async function Spend(arg) {
   const all = await expenses();
   const editing = arg ? all.find(e => e.id === +arg) : null;
   const stores = topStores(all, 5);
+  const ld = editing ? null : await db.getSetting('lastDate', null);
+  const keep = ld && Date.now() - ld.at < 2 * 36e5 && ld.date <= today() ? ld.date : today();
   const d = editing ? {
     id: editing.id, amount: String(editing.amount), store: editing.store, newStore: !stores.includes(editing.store), cat: editing.category, changeCat: false,
     date: editing.date, dateMode: editing.date === today() ? 'today' : editing.date === addDays(today(), -1) ? 'yesterday' : 'pick', note: editing.note || '', showNote: !!editing.note,
     receiptId: editing.receiptId || null, file: null,
-  } : { amount: '', store: '', newStore: false, cat: '', changeCat: false, date: today(), dateMode: 'today', note: '', showNote: false, receiptId: null, file: null };
+  } : { amount: '', store: '', newStore: false, cat: '', changeCat: false, date: keep, dateMode: keep === today() ? 'today' : keep === addDays(today(), -1) ? 'yesterday' : 'pick', note: '', showNote: false, receiptId: null, file: null };
   let thumb = null;
   if (d.receiptId) { const r = await db.get('receipts', d.receiptId); if (r) thumb = URL.createObjectURL(r.blob); }
   const html = `<div id="form" style="display:flex;flex-direction:column;gap:16px"></div>`;
@@ -265,7 +267,7 @@ async function Spend(arg) {
       if (d.file) { if (editing && editing.receiptId) await db.del('receipts', editing.receiptId); receiptId = await db.add('receipts', { blob: await shrink(d.file) }); }
       else if (editing && editing.receiptId && !d.receiptId) await db.del('receipts', editing.receiptId);
       const rec = { amount: Math.round(amount * 100) / 100, store, category: cat, date: d.date, note: (d.note || '').trim(), receiptId: receiptId || null, created: editing ? editing.created : Date.now() };
-      if (editing) { rec.id = editing.id; await db.put('expenses', rec); } else await db.add('expenses', rec);
+      if (editing) { rec.id = editing.id; await db.put('expenses', rec); } else { await db.add('expenses', rec); await db.setSetting('lastDate', { date: rec.date, at: Date.now() }); }
       toast(editing ? 'Saved' : `Saved ${money(rec.amount, true)} at ${store}`);
       location.hash = '#/expenses';
     });
