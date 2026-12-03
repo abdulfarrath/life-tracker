@@ -171,6 +171,9 @@ async function Spend(arg) {
     date: editing.date, dateMode: editing.date === today() ? 'today' : editing.date === addDays(today(), -1) ? 'yesterday' : 'pick', note: editing.note || '', showNote: !!editing.note,
     receiptId: editing.receiptId || null, file: null,
   } : { amount: '', store: '', newStore: false, cat: '', changeCat: false, date: keep, dateMode: keep === today() ? 'today' : keep === addDays(today(), -1) ? 'yesterday' : 'pick', note: '', showNote: false, receiptId: null, file: null };
+  const ccount = {}; all.forEach(e => { ccount[e.category] = (ccount[e.category] || 0) + 1; });
+  const topC = () => [...CATS].sort((a, b) => (ccount[b] || 0) - (ccount[a] || 0)).slice(0, 5);
+  d.newCat = false; d.newCatText = '';
   let thumb = null;
   if (d.receiptId) { const r = await db.get('receipts', d.receiptId); if (r) thumb = URL.createObjectURL(r.blob); }
   const html = `<div id="form" style="display:flex;flex-direction:column;gap:16px"></div>`;
@@ -186,7 +189,7 @@ async function Spend(arg) {
       <div class="col" style="gap:8px"><span class="sub">Store, your most used</span>
         <div class="chips wrap" id="stores">${shown.map(s => chip(s, !d.newStore && d.store === s, `data-s="${esc(s)}"`)).join('')}${chip('+ New store', d.newStore, 'data-new="1"').replace('class="chip"', 'class="chip dash"')}</div>
         ${d.newStore ? `<input type="text" id="newstore" placeholder="Type to search or add a store" value="${esc(d.store)}" autocomplete="off"><div class="chips wrap" id="sugg"></div>` : ''}</div>
-      ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${(CATS.includes(d.cat) || !d.cat ? CATS : [...CATS, d.cat]).map(c => chip(c, d.cat === c, `data-c="${esc(c)}"`)).join('')}${chip('+ New', false, 'data-newcat="1"').replace('class="chip"', 'class="chip dash"')}</div><a class="link" href="#/categories">Edit categories</a></div>`
+      ${showCats ? `<div class="col" style="gap:8px"><span class="sub">Category</span><div class="chips wrap" id="cats">${(topC().includes(d.cat) || !d.cat ? topC() : [...topC(), d.cat]).map(c => chip(c, !d.newCat && d.cat === c, `data-c="${esc(c)}"`)).join('')}${chip('+ More or new', d.newCat, 'data-newcat="1"').replace('class="chip"', 'class="chip dash"')}</div>${d.newCat ? `<input type="text" id="newcat" placeholder="Type to search or add a category" value="${esc(d.newCatText)}" autocomplete="off"><div class="chips wrap" id="csugg"></div>` : ''}<a class="link" href="#/categories">Edit categories</a></div>`
         : `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px"><div class="col"><span class="sub">Category${remembered ? ', remembered for ' + esc(d.store) : ''}</span><span style="font-size:16px;font-weight:600">${esc(d.cat)}</span></div><button type="button" class="link" id="chcat" style="padding:0 12px">Change</button></div>`}
       <div class="col" style="gap:8px"><span class="sub">Date</span>
         <div class="chips" id="dates">${chip('Today', d.dateMode === 'today', 'data-d="today"')}${chip('Yesterday', d.dateMode === 'yesterday', 'data-d="yesterday"')}${chip('Pick date', d.dateMode === 'pick', 'data-d="pick"')}</div>
@@ -204,7 +207,7 @@ async function Spend(arg) {
   }
   function grab() {
     const a = $('#amount'), n = $('#note'), s = $('#newstore'), dt = $('#date');
-    if (a) d.amount = a.value; if (n) d.note = n.value; if (s) d.store = s.value; if (dt) d.date = dt.value || d.date;
+    const nc = $('#newcat'); if (nc) d.newCatText = nc.value; if (a) d.amount = a.value; if (n) d.note = n.value; if (s) d.store = s.value; if (dt) d.date = dt.value || d.date;
   }
   function bind(form) {
     const go = fn => e => { grab(); fn(e); draw(document); };
@@ -231,13 +234,23 @@ async function Spend(arg) {
     }
     const cats = $('#cats', form); if (cats) cats.addEventListener('click', go(e => {
       const b = e.target.closest('.chip'); if (!b) return;
-      if (b.dataset.newcat) {
-        const n = (prompt('New category name') || '').trim(); if (!n) return;
-        const hit = CATS.find(c => c.toLowerCase() === n.toLowerCase());
-        if (!hit) { CATS.push(n); saveCats(); }
-        d.cat = hit || n; d.changeCat = false;
-      } else { d.cat = b.dataset.c; d.changeCat = false; }
+      if (b.dataset.newcat) d.newCat = true;
+      else { d.cat = b.dataset.c; d.newCat = false; d.newCatText = ''; d.changeCat = false; }
     }));
+    const nc = $('#newcat', form);
+    if (nc) {
+      const cs = $('#csugg', form);
+      const showC = () => {
+        const q = nc.value.trim().toLowerCase(), top = topC();
+        const pool = CATS.filter(c => !top.includes(c) || q);
+        cs.innerHTML = pool.filter(c => (!q || c.toLowerCase().includes(q)) && c.toLowerCase() !== q).slice(0, 8).map(c => chip(c, false, `data-pick="${esc(c)}"`)).join('');
+      };
+      showC(); nc.addEventListener('input', showC);
+      cs.addEventListener('click', go(e => {
+        const b = e.target.closest('.chip'); if (!b) return;
+        d.cat = b.dataset.pick; d.newCat = false; d.newCatText = ''; d.changeCat = false;
+      }));
+    }
     const ch = $('#chcat', form); if (ch) ch.addEventListener('click', go(() => { d.changeCat = true; }));
     $('#dates', form).addEventListener('click', go(e => {
       const b = e.target.closest('.chip'); if (!b) return;
@@ -261,7 +274,12 @@ async function Spend(arg) {
       let store = (d.store || '').trim();
       store = (all.find(e => e.store.toLowerCase() === store.toLowerCase()) || { store }).store;
       if (!store) { toast('Choose or type a store'); return; }
-      const cat = d.cat || rememberedCat(all, store);
+      let cat = d.cat || rememberedCat(all, store);
+      const nt = d.newCat ? (d.newCatText || '').trim() : '';
+      if (nt) {
+        const hit = CATS.find(c => c.toLowerCase() === nt.toLowerCase());
+        if (hit) cat = hit; else { CATS.push(nt); await saveCats(); cat = nt; }
+      }
       if (!cat) { toast('Choose a category'); return; }
       let receiptId = d.receiptId;
       if (d.file) { if (editing && editing.receiptId) await db.del('receipts', editing.receiptId); receiptId = await db.add('receipts', { blob: await shrink(d.file) }); }
