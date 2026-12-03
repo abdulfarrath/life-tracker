@@ -1,5 +1,13 @@
 import * as db from './db.js';
 import * as lock from './lock.js';
+import * as per from './period.js';
+
+let PAYDAY = 1, PERIODS = [];
+const loadPeriods = async () => { PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
+const curP = () => per.periodFor(today(), PAYDAY, PERIODS);
+const prevP = p => per.previous(p, PAYDAY, PERIODS);
+const short = s => { const [y, m, d] = s.split('-'); return `${+d} ${MON[m - 1]}`; };
+const rangeLabel = p => `${short(p.start)} to ${short(p.end)}`;
 
 /* ---------- helpers ---------- */
 let CATS = ['Groceries', 'Fuel', 'Kids', 'Home', 'Eating out', 'Medical'];
@@ -63,10 +71,10 @@ const total = list => list.reduce((s, e) => s + e.amount, 0);
 async function Home() {
   const all = await expenses();
   const budget = await db.getSetting('budget', 24000);
-  const now = new Date(), ym = today().slice(0, 7);
-  const month = all.filter(e => e.date.startsWith(ym));
+  const now = new Date(), cp = curP();
+  const month = all.filter(e => e.date >= cp.start && e.date <= cp.end);
   const spent = total(month), left = budget - spent;
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+  const daysLeft = Math.max(0, Math.round((new Date(cp.end + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5));
   const pct = Math.min(100, budget ? spent / budget * 100 : 0);
   const top = sumBy(month, 'category')[0];
   const last = await db.getSetting('lastBackup', null);
@@ -74,7 +82,7 @@ async function Home() {
   return { html: `
     <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
     <div class="card">
-      <span class="sub">Spent in ${MONTHS[now.getMonth()]}</span>
+      <span class="sub">Spent, ${rangeLabel(cp)}</span>
       <div class="row between"><span class="big">${money(spent)}</span><span class="sub">of ${money(budget)}</span></div>
       <div class="prog"><i style="width:${pct}%${left < 0 ? ';background:#E0605A' : ''}"></i></div>
       <span class="${left < 0 ? 'pill red' : 'pill green'}" style="align-self:flex-start">${left < 0 ? money(-left) + ' over budget' : money(left) + ' left, ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' to go'}</span>
@@ -97,16 +105,16 @@ const F = { period: 'month', store: 'All', cat: 'All', from: '', to: '' };
 function periodRange() {
   const t = new Date(), y = t.getFullYear(), m = t.getMonth();
   switch (F.period) {
-    case 'last': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
-    case '3m': return [iso(new Date(y, m - 2, 1)), today()];
+    case 'last': { const p = prevP(curP()); return [p.start, p.end]; }
+    case '3m': return [prevP(prevP(curP())).start, today()];
     case 'year': return [`${y}-01-01`, `${y}-12-31`];
     case 'custom': return [F.from || '0000-01-01', F.to || '9999-12-31'];
-    default: return [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))];
+    default: { const p = curP(); return [p.start, p.end]; }
   }
 }
 function periodTitle() {
   const t = new Date();
-  return { month: `${MONTHS[t.getMonth()]} ${t.getFullYear()}`, last: (() => { const d = new Date(t.getFullYear(), t.getMonth() - 1, 1); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; })(), '3m': 'Last 3 months', year: String(t.getFullYear()), custom: `${F.from ? dayLabel(F.from) : 'Start'} to ${F.to ? dayLabel(F.to) : 'now'}` }[F.period];
+  return { month: rangeLabel(curP()), last: rangeLabel(prevP(curP())), '3m': 'Last 3 months', year: String(t.getFullYear()), custom: `${F.from ? dayLabel(F.from) : 'Start'} to ${F.to ? dayLabel(F.to) : 'now'}` }[F.period];
 }
 async function Expenses() {
   const all = await expenses();
@@ -256,6 +264,7 @@ async function More() {
     <h1>More</h1>
     <div class="list">
       <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/period"><span class="col"><span class="t">Budget month</span><span class="s">${rangeLabel(curP())}</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/categories"><span class="col"><span class="t">Categories</span><span class="s">Add, rename or remove spending categories</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/lock"><span class="col"><span class="t">Fingerprint and PIN lock</span><span class="s">Keep the app private</span></span><span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></a>
     </div>
@@ -274,6 +283,40 @@ async function More() {
 async function Soon(name) {
   const text = { food: 'Recipes, takeaway menus and the kitchen guide', games: 'Games, collectables and the Minecraft guide' }[name];
   return { html: `<h1>${name === 'food' ? 'Food' : 'Games'}</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+}
+
+/* ---------- Budget month ---------- */
+async function Period() {
+  const cp = curP(), nx = per.periodFor(per.addDays(cp.end, 1), PAYDAY, PERIODS);
+  const custom = PERIODS.some(p => p.start === cp.start && p.end === cp.end);
+  return { html: `
+    <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Budget month</h1></div>
+    <div class="card"><h2>Usual pay day</h2><span class="note">Each budget month starts on this day of the month. Use 1 for the normal calendar month.</span>
+      <div class="row"><input type="text" id="pd" inputmode="numeric" maxlength="2" value="${PAYDAY}" aria-label="Pay day"><button class="btn" id="spd" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
+    <div class="card"><div class="row between"><h2>This budget month</h2>${custom ? '<span class="pill amber">Changed by hand</span>' : ''}</div>
+      <span class="note">Pay came early or late? Change this month's dates. The next month then carries on from the day after.</span>
+      <div class="row"><label class="f" style="flex:1">Starts<input type="date" id="ps" value="${cp.start}"></label><label class="f" style="flex:1">Ends<input type="date" id="pe" value="${cp.end}"></label></div>
+      <button class="btn" id="sp">Save these dates</button>
+      ${custom ? '<button class="btn danger" id="rp">Go back to the pay day rule</button>' : ''}</div>
+    <p class="note">Next budget month: ${rangeLabel(nx)}.</p>`,
+  bind(root) {
+    $('#spd', root).addEventListener('click', async () => {
+      const v = parseInt($('#pd', root).value, 10);
+      if (!(v >= 1 && v <= 31)) return toast('Use a day from 1 to 31');
+      PAYDAY = v; await db.setSetting('payday', v); toast('Saved'); render(true);
+    });
+    $('#sp', root).addEventListener('click', async () => {
+      const a = $('#ps', root).value, b = $('#pe', root).value;
+      if (!a || !b || a > b) return toast('Check the two dates');
+      PERIODS = PERIODS.filter(p => p.end < a || p.start > b).concat({ start: a, end: b }).sort((x, y) => x.start.localeCompare(y.start));
+      await db.setSetting('periods', PERIODS); toast('Saved'); render(true);
+    });
+    const rp = $('#rp', root);
+    if (rp) rp.addEventListener('click', async () => {
+      PERIODS = PERIODS.filter(p => !(p.start === cp.start && p.end === cp.end));
+      await db.setSetting('periods', PERIODS); toast('Reset'); render(true);
+    });
+  } };
 }
 
 /* ---------- Categories ---------- */
@@ -343,7 +386,7 @@ async function Backup() {
     $('#rf', root).addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       if (!confirm('Replace everything in the app with this backup?')) return;
-      try { await db.importAll(JSON.parse(await f.text())); CATS = await db.getSetting('cats', CATS); toast('Restored'); location.hash = '#/home'; render(true); }
+      try { await db.importAll(JSON.parse(await f.text())); CATS = await db.getSetting('cats', CATS); await loadPeriods(); toast('Restored'); location.hash = '#/home'; render(true); }
       catch (err) { toast(err.message || 'Could not read that file'); }
     });
   } };
@@ -428,7 +471,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
 async function render(keepScroll) {
@@ -448,6 +491,7 @@ async function render(keepScroll) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   CATS = await db.getSetting('cats', CATS);
+  await loadPeriods();
   if (await lock.isEnabled()) await showLock();
   window.addEventListener('hashchange', () => render());
   render();
