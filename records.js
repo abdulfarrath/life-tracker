@@ -1,0 +1,240 @@
+// Generic "list of records" sections: appliances, emergency numbers, software, water readings.
+// Each section is described by a small definition; one set of screens serves them all.
+import * as db from './db.js';
+let H;
+export const init = h => { H = h; };
+
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return iso(d); };
+const fmt = s => { const [y, m, d] = s.split('-'); return `${+d} ${H.MON[m - 1]} ${y}`; };
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+
+export const MODS = {
+  appliances: {
+    title: 'Appliances', one: 'appliance', blurb: 'Is it still under warranty?',
+    fields: [
+      { k: 'name', l: 'Item', t: 'text', req: 1, ph: 'Fridge, washing machine...' },
+      { k: 'brand', l: 'Brand and model', t: 'text' },
+      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'bought', l: 'Date bought', t: 'date', def: 'today' },
+      { k: 'price', l: 'Price', t: 'money' },
+      { k: 'months', l: 'Warranty (months)', t: 'number', ph: '24' },
+      { k: 'receipt', l: 'Payment receipt', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'manual', l: 'Manual', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    sort: (a, b) => a.name.localeCompare(b.name),
+    filter: { label: 'Show', opts: [['all', 'All'], ['under', 'Under warranty'], ['expired', 'Out of warranty']], test: (r, v) => v === 'all' || status(r).key === v },
+    row: r => { const s = status(r); return { t: r.name, s: [r.brand, r.store].filter(Boolean).join(', '), pill: s.pill }; },
+  },
+  emergency: {
+    title: 'Emergency numbers', one: 'number', blurb: 'Tap the phone icon to call',
+    fields: [
+      { k: 'name', l: 'Name', t: 'text', req: 1, ph: 'Dr Smith, Armed response...' },
+      { k: 'number', l: 'Phone number', t: 'tel', req: 1 },
+      { k: 'group', l: 'Group', t: 'combo', ph: 'Medical, Family, Police...' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.group || 'Ungrouped',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: r.number + (r.notes ? ', ' + r.notes.split('\n')[0] : ''), call: r.number }),
+  },
+  software: {
+    title: 'Software', one: 'software', blurb: 'Programs you own and their keys',
+    fields: [
+      { k: 'name', l: 'Software', t: 'text', req: 1 },
+      { k: 'key', l: 'Licence key', t: 'secret' },
+      { k: 'account', l: 'Account or email used', t: 'text' },
+      { k: 'version', l: 'Version', t: 'text' },
+      { k: 'bought', l: 'Date bought', t: 'date' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: [r.version, r.account].filter(Boolean).join(', ') || (r.key ? 'Key saved' : 'No key saved'), pill: r.key ? { label: 'Key', cls: 'green' } : null }),
+  },
+  water: {
+    title: 'Water readings', one: 'reading', blurb: 'Meter readings and what you used',
+    fields: [
+      { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
+      { k: 'reading', l: 'Meter reading', t: 'number', req: 1, ph: 'e.g. 1234.5' },
+      { k: 'note', l: 'Note', t: 'text' },
+    ],
+    sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
+    row: (r, all) => {
+      const prev = all.filter(x => x.date < r.date || (x.date === r.date && x.id < r.id)).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)[0];
+      const used = prev ? Math.round((r.reading - prev.reading) * 100) / 100 : null, days = prev ? daysBetween(prev.date, r.date) : 0;
+      return { t: `${fmt(r.date)}`, s: (prev ? `Used ${used} since ${fmt(prev.date)}${days > 0 ? ', ' + (Math.round(used / days * 100) / 100) + ' a day' : ''}` : 'First reading') + (r.note ? ', ' + r.note : ''), right: String(r.reading) };
+    },
+  },
+};
+
+function status(r) {
+  const m = +r.months;
+  if (!m || !r.bought) return { key: 'none', pill: { label: 'No warranty info', cls: '' } };
+  const end = addMonths(r.bought, m);
+  return end >= H.today() ? { key: 'under', end, pill: { label: 'Until ' + fmt(end), cls: 'green' } } : { key: 'expired', end, pill: { label: 'Expired', cls: 'amber' } };
+}
+
+const Q = {}, FLT = {};
+const all = key => db.getAll('records').then(l => l.filter(r => r.mod === key));
+const PHONE = '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>';
+
+export async function counts() {
+  const l = await db.getAll('records'), c = {};
+  l.forEach(r => { c[r.mod] = (c[r.mod] || 0) + 1; });
+  return c;
+}
+
+export async function screen(key, arg) {
+  const M = MODS[key];
+  if (!M) return { html: '<h1>Not found</h1>' };
+  return arg ? form(key, M, arg) : list(key, M);
+}
+
+/* ---------- list ---------- */
+async function list(key, M) {
+  const recs = await all(key);
+  const { esc, svg, ICON } = H;
+  const html = `
+    <div class="head"><div class="col"><span class="sub">${recs.length} saved</span><h1>${esc(M.title)}</h1></div>
+      <a class="fab" href="#/m/${key}/new" aria-label="Add ${esc(M.one)}">${svg(ICON.plus, 22, 2)}</a></div>
+    <a class="back" href="#/more" style="margin-top:-8px">${svg(ICON.back, 18, 2)} More</a>
+    ${recs.length > 5 || Q[key] ? `<input type="search" id="q" placeholder="Search" value="${esc(Q[key] || '')}" autocomplete="off">` : ''}
+    ${M.filter ? `<label class="f">${esc(M.filter.label)}<select id="flt">${M.filter.opts.map(([v, l]) => `<option value="${v}"${(FLT[key] || 'all') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+    ${key === 'water' && recs.length ? summary(recs) : ''}
+    <div id="rl"></div>`;
+  function draw(root) {
+    const q = (Q[key] || '').trim().toLowerCase(), fv = FLT[key] || 'all';
+    let l = recs.filter(r => (!q || Object.values(r).join(' ').toLowerCase().includes(q)) && (!M.filter || M.filter.test(r, fv)));
+    l.sort(M.sort);
+    const rowHtml = r => {
+      const x = M.row(r, recs);
+      const main = `<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
+      const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
+      if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
+      return `<a class="item" href="#/m/${key}/${r.id}">${main}${tail}</a>`;
+    };
+    let out;
+    if (!l.length) out = `<div class="list"><div class="empty">${recs.length ? 'Nothing matches.' : 'Nothing saved yet. Tap + to add a ' + esc(M.one) + '.'}</div></div>`;
+    else if (M.group) {
+      const g = {}; l.forEach(r => (g[M.group(r)] = g[M.group(r)] || []).push(r));
+      out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2><div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
+    } else out = `<div class="list">${l.map(rowHtml).join('')}</div>`;
+    $('#rl', root).innerHTML = out;
+  }
+  const $ = (s, r) => r.querySelector(s);
+  return { html, bind(root) {
+    draw(root);
+    const q = $('#q', root); if (q) q.addEventListener('input', () => { Q[key] = q.value; draw(root); });
+    const f = $('#flt', root); if (f) f.addEventListener('change', () => { FLT[key] = f.value; draw(root); });
+  } };
+}
+function summary(recs) {
+  const s = [...recs].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), l = s[0], p = s[1];
+  const used = p ? Math.round((l.reading - p.reading) * 100) / 100 : null;
+  return `<div class="card"><span class="sub">Latest reading, ${fmt(l.date)}</span><span class="big">${H.esc(l.reading)}</span>${p ? `<span class="sub">Used ${used} in ${daysBetween(p.date, l.date)} days since ${fmt(p.date)}</span>` : ''}</div>`;
+}
+
+/* ---------- form ---------- */
+async function form(key, M, arg) {
+  const { esc, svg, ICON, toast } = H;
+  const editing = arg === 'new' ? null : (await db.getAll('records')).find(r => r.id === +arg && r.mod === key);
+  if (arg !== 'new' && !editing) return { html: '<h1>Not found</h1><a class="back" href="#/m/' + key + '">Back</a>' };
+  const v = editing ? { ...editing } : {};
+  if (!editing) M.fields.forEach(f => { if (f.def === 'today') v[f.k] = H.today(); });
+  const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
+  const pend = {}, files = {};
+  for (const f of M.fields) if (f.t === 'file' && v[f.k]) files[f.k] = await db.get('receipts', v[f.k]);
+  const urls = [];
+  const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+  const html = '<div id="form" style="display:flex;flex-direction:column;gap:14px"></div>';
+  const sugg = k => [...new Set(others.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  function field(f) {
+    const id = 'f_' + f.k, val = v[f.k] ?? '';
+    const lab = `<label class="f" for="${id}">${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</label>`;
+    switch (f.t) {
+      case 'long': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" rows="3">${esc(val)}</textarea></div>`;
+      case 'date': return `<div class="col" style="gap:6px">${lab}<input type="date" id="${id}" value="${esc(val)}"></div>`;
+      case 'number': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}"></div>`;
+      case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val)}"></div>`;
+      case 'tel': return `<div class="col" style="gap:6px">${lab}<input type="tel" id="${id}" value="${esc(val)}" autocomplete="off"></div>`;
+      case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f.k).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
+      case 'secret': return `<div class="col" style="gap:6px">${lab}<div class="row"><input type="password" id="${id}" value="${esc(val)}" autocomplete="off" spellcheck="false"><button type="button" class="link" data-show="${f.k}" style="padding:0 6px">Show</button><button type="button" class="link" data-copy="${f.k}" style="padding:0 6px">Copy</button></div></div>`;
+      case 'file': {
+        const b = pend[f.k] || files[f.k]?.blob || files[f.k];
+        const has = !!(pend[f.k] || (v[f.k] && files[f.k]));
+        const name = pend[f.k] ? pend[f.k].name : files[f.k]?.name || 'Saved file';
+        const isImg = has && ((pend[f.k] || files[f.k].blob).type || '').startsWith('image/');
+        return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>
+          ${has ? (isImg ? `<img class="thumb" alt="${esc(f.l)}" src="${url(pend[f.k] || files[f.k].blob)}">` : `<span class="note">${esc(name)}</span>`) : ''}
+          <div class="row" style="gap:8px">${has ? `<button type="button" class="btn ghost" data-view="${f.k}">Open</button>` : ''}<button type="button" class="btn ghost" data-add="${f.k}">${has ? 'Replace' : svg(ICON.cam, 20) + ' Photo or file'}</button>${has ? `<button type="button" class="btn danger" data-rm="${f.k}" style="width:auto;padding:0 16px">Remove</button>` : ''}</div>
+          <input type="file" id="${id}" accept="${esc(f.accept || '*/*')}" hidden></div>`;
+      }
+      default: return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"></div>`;
+    }
+  }
+  function draw(root) {
+    const box = root.querySelector('#form');
+    box.innerHTML = `
+      <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
+      ${M.fields.map(field).join('')}
+      ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
+      <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
+      ${editing ? '<button type="button" class="btn danger" id="del">Delete</button>' : ''}`;
+    bind(box);
+  }
+  const grab = box => M.fields.forEach(f => { if (f.t === 'file') return; const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
+  function bind(box) {
+    const redraw = () => { grab(box); draw(document); };
+    box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
+      const i = box.querySelector('#f_' + b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide';
+    }));
+    box.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+      const t = box.querySelector('#f_' + b.dataset.copy).value; if (!t) return;
+      try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast('Could not copy'); }
+    }));
+    box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => box.querySelector('#f_' + b.dataset.add).click()));
+    M.fields.filter(f => f.t === 'file').forEach(f => {
+      const inp = box.querySelector('#f_' + f.k);
+      inp.addEventListener('change', () => { if (inp.files[0]) { grab(box); pend[f.k] = inp.files[0]; v['_rm_' + f.k] = false; draw(document); } });
+    });
+    box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.rm; delete pend[k]; delete files[k]; v['_rm_' + k] = true; redraw(); }));
+    box.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.view, blob = pend[k] || (files[k] && files[k].blob); if (blob) window.open(url(blob), '_blank');
+    }));
+    box.querySelectorAll('input[list]').forEach(i => i.addEventListener('change', () => { v[i.id.slice(2)] = i.value; }));
+    box.querySelector('#save').addEventListener('click', async () => {
+      grab(box);
+      for (const f of M.fields) if (f.req && !String(v[f.k] ?? '').trim()) { toast(`Fill in: ${f.l}`); box.querySelector('#f_' + f.k)?.focus(); return; }
+      const rec = { mod: key };
+      for (const f of M.fields) {
+        if (f.t === 'file') continue;
+        let x = String(v[f.k] ?? '').trim();
+        if (f.t === 'number' || f.t === 'money') {
+          if (x) { const n = parseFloat(x.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n)) { toast(`${f.l} must be a number`); return; } x = n; }
+        }
+        rec[f.k] = x;
+      }
+      for (const f of M.fields.filter(f => f.t === 'file')) {
+        const old = editing ? editing[f.k] : null;
+        if (pend[f.k]) {
+          if (old) await db.del('receipts', old);
+          const file = pend[f.k], blob = file.type.startsWith('image/') ? await H.shrink(file) : file;
+          rec[f.k] = await db.add('receipts', { blob, name: file.name, type: blob.type || file.type });
+        } else if (v['_rm_' + f.k]) { if (old) await db.del('receipts', old); rec[f.k] = null; }
+        else rec[f.k] = old || null;
+      }
+      rec.created = editing ? editing.created : Date.now(); rec.updated = Date.now();
+      if (editing) { rec.id = editing.id; await db.put('records', rec); } else await db.add('records', rec);
+      urls.forEach(u => URL.revokeObjectURL(u));
+      toast('Saved'); location.hash = '#/m/' + key;
+    });
+    const dl = box.querySelector('#del');
+    if (dl) dl.addEventListener('click', async () => {
+      if (!confirm('Delete this ' + M.one + '?')) return;
+      for (const f of M.fields.filter(f => f.t === 'file')) if (editing[f.k]) await db.del('receipts', editing[f.k]);
+      await db.del('records', editing.id); toast('Deleted'); location.hash = '#/m/' + key;
+    });
+  }
+  return { html, bind(root) { draw(root); } };
+}

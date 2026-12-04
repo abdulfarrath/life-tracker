@@ -79,3 +79,5 @@ input[type=date]{color-scheme:dark}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:88vw;text-align:center}
 #toast.show{opacity:1}
 .empty{padding:22px 16px;text-align:center;color:var(--grey);font-size:14px}
+
+textarea{width:100%;min-height:84px;border:1px solid var(--field);border-radius:12px;background:var(--card);padding:12px 14px;font:inherit;font-size:15px;color:var(--text);resize:vertical}

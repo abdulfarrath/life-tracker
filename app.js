@@ -2,6 +2,7 @@ import * as db from './db.js';
 import * as lock from './lock.js';
 import * as per from './period.js';
 import * as imp from './importer.js';
+import * as rec from './records.js';
 
 let PAYDAY = 1, PERIODS = [];
 const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
@@ -311,9 +312,12 @@ async function Spend(arg) {
 async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
-  const later = ['Appliances', 'Grades', 'Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars', 'Emergency numbers', 'DB board', 'Software', 'Water readings', 'Windows', 'Computers'];
+  const later = ['Grades', 'Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars', 'DB board', 'Windows', 'Computers'];
+  const cnt = await rec.counts();
   return { html: `
     <h1>More</h1>
+    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="list">${Object.entries(rec.MODS).map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>
+    <div class="col" style="gap:8px"><h2>App</h2></div>
     <div class="list">
       <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/import"><span class="col"><span class="t">Import from Excel or CSV</span><span class="s">Bring in your Notion expense history</span></span>${svg(ICON.chev, 20, 2)}</a>
@@ -324,7 +328,7 @@ async function More() {
     <div class="card"><h2>Monthly budget</h2>
       <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
     <div class="col" style="gap:8px"><h2>Coming in later rounds</h2><div class="list">${later.map(l => `<div class="item" style="min-height:48px"><span style="color:var(--grey);font-size:14px">${l}</span></div>`).join('')}</div></div>
-    <p class="note">Version 1, round 1. Your data is stored only on this phone.</p>`,
+    <p class="note">Version 1, round 2. Your data is stored only on this phone.</p>`,
   bind(root) {
     $('#sb', root).addEventListener('click', async () => {
       const v = parseFloat(String($('#budget', root).value).replace(/\s/g, '').replace(',', '.'));
@@ -620,14 +624,14 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
 async function render(keepScroll) {
-  const [name, arg] = (location.hash.slice(2) || 'home').split('/');
+  const [name, arg, arg2] = (location.hash.slice(2) || 'home').split('/');
   const fn = ROUTES[name] || Home;
   const view = $('#view'), top = view.scrollTop;
-  const s = await fn(arg);
+  const s = await fn(arg, arg2);
   view.innerHTML = s.html;
   if (s.bind) s.bind(view);
   view.scrollTop = keepScroll === true ? top : 0;
@@ -637,6 +641,7 @@ async function render(keepScroll) {
 
 /* ---------- start ---------- */
 (async function start() {
+  rec.init({ esc, svg, ICON, toast, MON, today, shrink });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   CATS = await db.getSetting('cats', CATS);

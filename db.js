@@ -5,12 +5,14 @@ let opened;
 function open() {
   if (!opened) {
     opened = new Promise((resolve, reject) => {
-      const r = indexedDB.open(NAME, 1);
+      const r = indexedDB.open(NAME, 2);
       r.onupgradeneeded = () => {
         const d = r.result;
-        d.createObjectStore('expenses', { keyPath: 'id', autoIncrement: true });
-        d.createObjectStore('receipts', { keyPath: 'id', autoIncrement: true });
-        d.createObjectStore('settings', { keyPath: 'key' });
+        const mk = (n, o) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o); };
+        mk('expenses', { keyPath: 'id', autoIncrement: true });
+        mk('receipts', { keyPath: 'id', autoIncrement: true });   // also holds photos and documents of the other sections
+        mk('settings', { keyPath: 'key' });
+        mk('records', { keyPath: 'id', autoIncrement: true });    // appliances, emergency numbers, software, water readings, ...
       };
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
@@ -60,20 +62,21 @@ const toDataUrl = blob => new Promise((res, rej) => {
 
 // Everything in one JSON file, receipts included. The lock settings stay on this phone.
 export async function exportAll() {
-  const [expenses, receipts, settings] = await Promise.all([getAll('expenses'), getAll('receipts'), getAll('settings')]);
+  const [expenses, receipts, settings, records] = await Promise.all([getAll('expenses'), getAll('receipts'), getAll('settings'), getAll('records')]);
   const rec = [];
-  for (const r of receipts) rec.push({ id: r.id, data: await toDataUrl(r.blob) });
+  for (const r of receipts) rec.push({ id: r.id, data: await toDataUrl(r.blob), name: r.name || '', type: r.type || r.blob.type || '' });
   return {
-    app: 'life-tracker', version: 1, exportedAt: new Date().toISOString(),
+    app: 'life-tracker', version: 2, exportedAt: new Date().toISOString(),
     settings: settings.filter(s => s.key !== 'lock' && s.key !== 'lastBackup'),
-    expenses, receipts: rec,
+    expenses, records, receipts: rec,
   };
 }
 
 export async function importAll(data) {
   if (!data || data.app !== 'life-tracker' || !Array.isArray(data.expenses)) throw new Error('This is not a Life Tracker backup file.');
-  await clear('expenses'); await clear('receipts');
+  await clear('expenses'); await clear('receipts'); await clear('records');
   for (const e of data.expenses) await put('expenses', e);
-  for (const r of data.receipts || []) await put('receipts', { id: r.id, blob: await (await fetch(r.data)).blob() });
+  for (const e of data.records || []) await put('records', e);
+  for (const r of data.receipts || []) await put('receipts', { id: r.id, name: r.name || '', type: r.type || '', blob: await (await fetch(r.data)).blob() });
   for (const s of data.settings || []) await put('settings', s);
 }
