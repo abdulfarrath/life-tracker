@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import * as lock from './lock.js';
 import * as per from './period.js';
+import * as imp from './importer.js';
 
 let PAYDAY = 1, PERIODS = [];
 const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
@@ -129,19 +130,20 @@ async function Expenses() {
   const all = await expenses();
   const [from, to] = periodRange();
   const inPeriod = all.filter(e => e.date >= from && e.date <= to);
-  const stores = topStores(all, 8);
-  const catList = [...CATS, ...[...new Set(all.map(e => e.category))].filter(c => !CATS.includes(c))];
+  const byName = (a, b) => a.localeCompare(b);
+  const stores = [...new Set(all.map(e => e.store))].sort(byName);
+  const catList = [...new Set([...CATS, ...all.map(e => e.category)])].sort(byName);
+  const sel = (f, label, opts, val) => `<label class="f" style="flex:1;min-width:0">${label}<select data-f="${f}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const list = inPeriod.filter(e => (F.store === 'All' || e.store === F.store) && (F.cat === 'All' || e.category === F.cat));
   const byStore = sumBy(list, 'store'), sum = total(list), max = byStore[0] ? byStore[0][1] : 1;
   const shown = byStore.slice(0, 4), rest = byStore.slice(4).reduce((s, x) => s + x[1], 0);
-  const P = [['month', 'This month'], ['last', 'Last month'], ['3m', '3 months'], ['year', 'This year'], ['custom', 'Pick dates']];
+  const P = [['month', 'This budget month'], ['last', 'Last budget month'], ['3m', 'Last 3 budget months'], ['year', 'This year'], ['custom', 'Pick dates']];
   return { html: `
     <div class="head"><div class="col"><span class="sub">${list.length} expense${list.length === 1 ? '' : 's'}</span><h1>Expenses</h1></div>
       <a class="fab" href="#/spend" aria-label="Add expense">${svg(ICON.plus, 22, 2)}</a></div>
-    <div class="chips" data-f="period">${P.map(([k, l]) => chip(l, F.period === k, `data-v="${k}"`)).join('')}</div>
+    <div class="row">${sel('period', 'Period', P, F.period)}</div>
     ${F.period === 'custom' ? `<div class="row"><label class="f" style="flex:1">From<input type="date" id="from" value="${F.from}"></label><label class="f" style="flex:1">To<input type="date" id="to" value="${F.to}"></label></div>` : ''}
-    <div class="chips" data-f="store">${['All', ...stores].map(s => chip(s === 'All' ? 'All stores' : s, F.store === s, `data-v="${esc(s)}"`)).join('')}</div>
-    <div class="chips" data-f="cat">${['All', ...catList].map(s => chip(s === 'All' ? 'All categories' : s, F.cat === s, `data-v="${esc(s)}"`)).join('')}</div>
+    <div class="row">${sel('store', 'Store', [['All', 'All stores'], ...stores.map(x => [x, x])], F.store)}${sel('cat', 'Category', [['All', 'All categories'], ...catList.map(x => [x, x])], F.cat)}</div>
     <div class="card">
       <span class="sub">${periodTitle()}${F.store !== 'All' ? ', ' + esc(F.store) : ', all stores'}${F.cat !== 'All' ? ', ' + esc(F.cat) : ''}</span>
       <span class="big">${money(sum)}</span>
@@ -150,10 +152,7 @@ async function Expenses() {
     <div class="col"><h2>Entries</h2></div>
     ${rows(list.slice(0, 200))}`,
   bind(root) {
-    $$('.chips[data-f]', root).forEach(c => c.addEventListener('click', e => {
-      const b = e.target.closest('.chip'); if (!b) return;
-      F[c.dataset.f] = b.dataset.v; render(true);
-    }));
+    $$('select[data-f]', root).forEach(c => c.addEventListener('change', () => { F[c.dataset.f] = c.value; render(true); }));
     const f = $('#from', root), t = $('#to', root);
     if (f) f.addEventListener('change', () => { F.from = f.value; render(true); });
     if (t) t.addEventListener('change', () => { F.to = t.value; render(true); });
@@ -253,7 +252,7 @@ async function Spend(arg) {
       const showC = () => {
         const q = nc.value.trim().toLowerCase(), top = topC();
         const pool = CATS.filter(c => !top.includes(c) || q);
-        cs.innerHTML = pool.filter(c => (!q || c.toLowerCase().includes(q)) && c.toLowerCase() !== q).slice(0, 8).map(c => chip(c, false, `data-pick="${esc(c)}"`)).join('');
+        cs.innerHTML = pool.filter(c => (!q || c.toLowerCase().includes(q)) && c.toLowerCase() !== q).sort((a, b) => a.localeCompare(b)).slice(0, 40).map(c => chip(c, false, `data-pick="${esc(c)}"`)).join('');
       };
       showC(); nc.addEventListener('input', showC);
       cs.addEventListener('click', go(e => {
@@ -317,6 +316,7 @@ async function More() {
     <h1>More</h1>
     <div class="list">
       <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/import"><span class="col"><span class="t">Import from Excel or CSV</span><span class="s">Bring in your Notion expense history</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/period"><span class="col"><span class="t">Budget month</span><span class="s">${rangeLabel(curP())}</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/categories"><span class="col"><span class="t">Categories</span><span class="s">Add, rename or remove spending categories</span></span>${svg(ICON.chev, 20, 2)}</a>
       <a class="item" href="#/lock"><span class="col"><span class="t">Fingerprint and PIN lock</span><span class="s">Keep the app private</span></span><span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></a>
@@ -336,6 +336,102 @@ async function More() {
 async function Soon(name) {
   const text = { food: 'Recipes, takeaway menus and the kitchen guide', games: 'Games, collectables and the Minecraft guide' }[name];
   return { html: `<h1>${name === 'food' ? 'Food' : 'Games'}</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+}
+
+/* ---------- Import ---------- */
+async function ImportScreen() {
+  const all = await expenses();
+  const st = { sheets: null, si: 0, map: {}, noCat: '', file: '' };
+  const html = '<div id="imp" style="display:flex;flex-direction:column;gap:14px"></div>';
+  const rowsOf = () => st.sheets[st.si].rows;
+  const named = re => st.sheets.find((s, i) => i !== st.si && re.test(s.name));
+  const firstUse = () => { const i = st.sheets.findIndex(s => /expense/i.test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
+  function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = imp.autoMap(rows[hi] || []); }
+  function compute() {
+    const rows = rowsOf(), m = st.map, data = rows.slice((st.hi || 0) + 1);
+    const out = { recs: [], errs: [], dups: 0, newCats: [], newStores: [], defaults: [], min: '', max: '' };
+    if (m.date < 0 || m.store < 0 || m.amount < 0) return out;
+    const key = (d, s, a, c, n) => [d, s.toLowerCase(), a, c.toLowerCase(), n].join('|');
+    const have = {}; for (const e of all) { const k = key(e.date, e.store, e.amount, e.category, e.note || ''); have[k] = (have[k] || 0) + 1; }
+    const stores = new Map(all.map(e => [e.store.toLowerCase(), e.store])), cats = new Map(CATS.map(c => [c.toLowerCase(), c]));
+    const addCat = c => { if (!cats.has(c.toLowerCase())) { cats.set(c.toLowerCase(), c); out.newCats.push(c); } return cats.get(c.toLowerCase()); };
+    const cs = named(/^categor/i);
+    if (cs) for (const r of cs.rows.slice(1)) { const c = String(r[0] ?? '').trim(); if (c) addCat(c); }
+    const ss = named(/^stores?$/i);
+    if (ss) for (const r of ss.rows.slice(1)) {
+      const sn = String(r[0] ?? '').trim(), c = String(r[1] ?? '').trim();
+      if (sn && c) out.defaults.push([sn, addCat(c)]);
+    }
+    for (const r of data) {
+      if (r.every(x => x === '' || x == null)) continue;
+      const g = i => (i >= 0 ? r[i] ?? '' : '');
+      const date = imp.parseDate(g(m.date)), amount = imp.parseAmount(g(m.amount));
+      let store = String(g(m.store)).trim(), cat = String(g(m.category)).trim(); const note = String(g(m.note)).trim();
+      if (!date) { out.errs.push(`Row ${r.n}: date not understood (${String(g(m.date)).slice(0, 20) || 'empty'})`); continue; }
+      if (!store) { out.errs.push(`Row ${r.n}: no store`); continue; }
+      if (!(amount > 0)) { out.errs.push(`Row ${r.n}: amount is not above zero (${String(g(m.amount)).slice(0, 20) || 'empty'})`); continue; }
+      if (!cat) { if (!st.noCat) { out.errs.push(`Row ${r.n}: no category`); continue; } cat = st.noCat; }
+      cat = addCat(cat);
+      const known = stores.get(store.toLowerCase());
+      if (known) store = known; else { stores.set(store.toLowerCase(), store); out.newStores.push(store); }
+      const k = key(date, store, amount, cat, note);
+      if (have[k] > 0) { have[k]--; out.dups++; continue; }
+      out.recs.push({ amount, store, category: cat, date, note });
+      if (!out.min || date < out.min) out.min = date; if (date > out.max) out.max = date;
+    }
+    return out;
+  }
+  function draw(root) {
+    const box = $('#imp', root);
+    const head = `<div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Import</h1></div>
+      <div class="card"><h2>1. Get the template</h2><span class="note">Fill in one row per expense, then bring it back here. You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
+        <a class="btn ghost" href="Life-Tracker-expenses-template.xlsx" download>Download the Excel template</a></div>
+      <div class="card"><h2>2. Choose your file</h2><button class="btn" id="pick">${st.sheets ? 'Choose a different file' : 'Choose an Excel or CSV file'}</button><input type="file" id="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        ${st.file ? `<span class="note">${esc(st.file)}</span>` : ''}</div>`;
+    if (!st.sheets) { box.innerHTML = head; bindPick(box); return; }
+    const rows = rowsOf(), headers = rows[st.hi || 0] || [], m = st.map, o = compute();
+    const opts = (cur, none) => `<option value="-1"${cur < 0 ? ' selected' : ''}>${none}</option>` + headers.map((h, i) => `<option value="${i}"${cur === i ? ' selected' : ''}>${esc(String(h).trim() || 'Column ' + (i + 1))}</option>`).join('');
+    const field = (k, label, none) => `<label class="f">${label}<select data-m="${k}">${opts(m[k], none)}</select></label>`;
+    const need = m.date < 0 || m.store < 0 || m.amount < 0;
+    box.innerHTML = head + `
+      <div class="card"><h2>3. Check the columns</h2>
+        ${st.sheets.length > 1 ? `<label class="f">Sheet with the expenses<select id="sheet">${st.sheets.map((s, i) => `<option value="${i}"${i === st.si ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
+        ${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
+        <label class="f">Rows with no category<select id="nocat"><option value=""${st.noCat ? '' : ' selected'}>Skip those rows</option>${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"${st.noCat === c ? ' selected' : ''}>Put them in ${esc(c)}</option>`).join('')}</select></label></div>
+      <div class="card"><h2>4. Check the summary</h2>
+        ${need ? '<span class="note">Choose the Date, Store and Amount columns above.</span>' : `
+        <span class="big" style="font-size:24px">${o.recs.length} expense${o.recs.length === 1 ? '' : 's'} ready</span>
+        <span class="note">${o.newCats.length ? `New categories (${o.newCats.length}): ${esc(o.newCats.slice(0, 8).join(', '))}${o.newCats.length > 8 ? '…' : ''}.<br>` : ''}${o.newStores.length ? `New stores: ${o.newStores.length}.<br>` : ''}${o.dups ? `Already in the app, skipped: ${o.dups}.<br>` : ''}${o.recs.length ? `Dates from ${dayLabel(o.min)} to ${dayLabel(o.max)}.` : ''}</span>
+        ${o.errs.length ? `<div class="warn">${o.errs.length} row${o.errs.length === 1 ? '' : 's'} will be skipped:<br>${o.errs.slice(0, 6).map(esc).join('<br>')}${o.errs.length > 6 ? '<br>…' : ''}</div>` : ''}`}
+        <button class="btn big" id="go" ${o.recs.length ? '' : 'disabled style="opacity:.4"'}>Import ${o.recs.length} expense${o.recs.length === 1 ? '' : 's'}</button></div>`;
+    bindPick(box);
+    $$('select[data-m]', box).forEach(x => x.addEventListener('change', () => { st.map[x.dataset.m] = +x.value; draw(root); }));
+    const sh = $('#sheet', box); if (sh) sh.addEventListener('change', () => { st.si = +sh.value; setup(); draw(root); });
+    $('#nocat', box).addEventListener('change', e => { st.noCat = e.target.value; draw(root); });
+    $('#go', box).addEventListener('click', async () => {
+      if (!o.recs.length) return;
+      for (const c of o.newCats) if (!CATS.includes(c)) CATS.push(c);
+      await saveCats();
+      let changed = false;
+      for (const [sn, c] of o.defaults) { const k = sn.toLowerCase(); if (!STORECATS[k]) { STORECATS[k] = c; changed = true; } }
+      if (changed) await db.setSetting('storeCats', STORECATS);
+      await db.addMany('expenses', o.recs.map(x => ({ ...x, receiptId: null, created: Date.now() })));
+      Object.assign(F, { period: 'custom', from: o.min, to: o.max, store: 'All', cat: 'All' });
+      toast(`Imported ${o.recs.length} expenses`); location.hash = '#/expenses';
+    });
+  }
+  function bindPick(box) {
+    $('#pick', box).addEventListener('click', () => $('#file', box).click());
+    $('#file', box).addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        st.sheets = await imp.readFile(f); st.file = f.name; st.si = firstUse(); st.noCat = ''; setup();
+        if (!st.sheets.length) throw new Error('No sheets found in that file.');
+      } catch (err) { st.sheets = null; st.file = ''; toast(err.message || 'Could not read that file'); }
+      draw(document);
+    });
+  }
+  return { html, bind(root) { draw(root); } };
 }
 
 /* ---------- Budget month ---------- */
@@ -381,7 +477,7 @@ async function Categories() {
   return { html: `
     <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Categories</h1></div>
     <div class="row"><input type="text" id="nc" placeholder="New category" autocomplete="off"><button class="btn" id="add" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Add</button></div>
-    <div class="list">${CATS.map(c => row(c, true)).join('') || '<div class="empty">No categories yet.</div>'}</div>
+    <div class="list">${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => row(c, true)).join('') || '<div class="empty">No categories yet.</div>'}</div>
     ${extra.length ? `<div class="col"><h2>On older entries only</h2><span class="note">These names are on saved expenses but not in your list. Rename one to move those expenses to a category you keep, for example rename "Other" to "Home".</span></div><div class="list">${extra.map(c => row(c, false)).join('')}</div>` : ''}
     <p class="note">Removing a category does not delete expenses. They keep the name until you rename it.</p>`,
   bind(root) {
@@ -524,7 +620,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
 async function render(keepScroll) {

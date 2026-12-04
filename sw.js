@@ -1,6 +1,6 @@
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'lt-v7';
-const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js',
+const VERSION = 'lt-v8';
+const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js', './importer.js', './Life-Tracker-expenses-template.xlsx',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

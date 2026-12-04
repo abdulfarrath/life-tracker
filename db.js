@@ -35,6 +35,14 @@ export const get = (s, k) => tx(s, 'readonly', o => o.get(k));
 export const put = (s, v) => tx(s, 'readwrite', o => o.put(v));
 export const add = (s, v) => tx(s, 'readwrite', o => o.add(v));
 export const del = (s, k) => tx(s, 'readwrite', o => o.delete(k));
+export async function addMany(s, list) {
+  const d = await open();
+  return new Promise((resolve, reject) => {
+    const t = d.transaction(s, 'readwrite'), o = t.objectStore(s);
+    list.forEach(v => o.add(v));
+    t.oncomplete = () => resolve(); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
+  });
+}
 export const clear = s => tx(s, 'readwrite', o => o.clear());
 
 export async function getSetting(key, fallback) {
