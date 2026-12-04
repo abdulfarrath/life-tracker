@@ -48,7 +48,7 @@ async function form({ title, back, fields, v, onSave, onDelete, delText, delBack
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const input = f => {
     const id = 'f_' + f.k, val = v[f.k] ?? '';
-    const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
+    const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req || f.t === 'select' ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
     const wrap = x => `<div class="col" style="gap:6px">${lab}${x}</div>`;
     switch (f.t) {
       case 'hint': return `<span class="note">${esc(f.text)}</span>`;
