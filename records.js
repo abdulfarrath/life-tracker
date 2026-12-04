@@ -54,6 +54,58 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => ({ t: r.name, s: [r.version, r.account].filter(Boolean).join(', ') || (r.key ? 'Key saved' : 'No key saved'), pill: r.key ? { label: 'Key', cls: 'green' } : null }),
   },
+  dbboard: {
+    title: 'DB board', one: 'breaker', blurb: 'Breakers and what they power',
+    fields: [
+      { k: 'board', l: 'Board', t: 'combo', def: 'Main DB', ph: 'Main DB, Garage DB...' },
+      { k: 'number', l: 'Breaker number', t: 'text', req: 1, ph: '1, 2, 3...' },
+      { k: 'purpose', l: 'What it is for', t: 'text', req: 1, ph: 'Kitchen plugs, geyser...' },
+      { k: 'amps', l: 'Rating (amps)', t: 'number', ph: '20' },
+      { k: 'type', l: 'Type', t: 'combo', sug: ['Breaker', 'Earth leakage', 'Main switch', 'Surge protection'] },
+      { k: 'area', l: 'Area or room', t: 'combo' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.board || 'Main DB',
+    sort: (a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }),
+    row: r => ({ t: `${r.number}. ${r.purpose}`, s: [r.amps !== '' && r.amps != null ? r.amps + ' A' : '', r.type, r.area].filter(Boolean).join(', ') }),
+  },
+  windows: {
+    title: 'Windows and blinds', one: 'window', blurb: 'Sizes per room, blinds and curtains',
+    fields: [
+      { k: 'room', l: 'Room', t: 'combo', req: 1, ph: 'Lounge, Main bedroom...' },
+      { k: 'window', l: 'Window', t: 'text', req: 1, ph: 'Big window, Left window...' },
+      { k: 'ww', l: 'Window width (mm)', t: 'number' },
+      { k: 'wh', l: 'Window height (mm)', t: 'number' },
+      { k: 'blind', l: 'Blind type', t: 'combo', sug: ['Roller', 'Venetian', 'Vertical', 'Wooden', 'Zebra', 'Blockout'] },
+      { k: 'bw', l: 'Blind width (mm)', t: 'number' },
+      { k: 'bh', l: 'Blind height (mm)', t: 'number' },
+      { k: 'bnote', l: 'Blind colour or brand', t: 'text' },
+      { k: 'curtains', l: 'Curtains (type, rail length, drop)', t: 'long' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.room,
+    sort: (a, b) => a.window.localeCompare(b.window),
+    row: r => {
+      const dim = (w, h) => (w !== '' && w != null && h !== '' && h != null ? `${w} x ${h} mm` : '');
+      return { t: r.window, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + [r.blind, dim(r.bw, r.bh)].filter(Boolean).join(' ')), r.curtains && 'Curtains'].filter(Boolean).join(', ') };
+    },
+  },
+  computers: {
+    title: 'Computers', one: 'component', blurb: 'Each computer and its components',
+    fields: [
+      { k: 'computer', l: 'Computer', t: 'combo', req: 1, ph: 'Gaming PC, Laptop...' },
+      { k: 'part', l: 'Component', t: 'combo', req: 1, sug: ['CPU', 'Motherboard', 'RAM', 'GPU', 'Storage', 'Power supply', 'Case', 'Cooler', 'Monitor', 'Operating system'] },
+      { k: 'model', l: 'Name and model', t: 'text', req: 1 },
+      { k: 'spec', l: 'Details', t: 'text', ph: 'e.g. 32 GB DDR5 6000' },
+      { k: 'serial', l: 'Serial number', t: 'text' },
+      { k: 'bought', l: 'Date bought', t: 'date' },
+      { k: 'price', l: 'Price', t: 'money' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.computer,
+    sort: (a, b) => { const o = MODS.computers.fields[1].sug, ia = o.indexOf(a.part), ib = o.indexOf(b.part); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.part.localeCompare(b.part) || a.model.localeCompare(b.model); },
+    row: r => ({ t: `${r.part}: ${r.model}`, s: r.spec || '' }),
+  },
   water: {
     title: 'Water readings', one: 'reading', blurb: 'Meter readings and what you used',
     fields: [
@@ -176,14 +228,14 @@ async function form(key, M, arg) {
   const editing = arg === 'new' ? null : (await db.getAll('records')).find(r => r.id === +arg && r.mod === key);
   if (arg !== 'new' && !editing) return { html: '<h1>Not found</h1><a class="back" href="#/m/' + key + '">Back</a>' };
   const v = editing ? { ...editing } : {};
-  if (!editing) M.fields.forEach(f => { if (f.def === 'today') v[f.k] = H.today(); });
+  if (!editing) M.fields.forEach(f => { if (f.def) v[f.k] = f.def === 'today' ? H.today() : f.def; });
   const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
   const pend = {}, files = {};
   for (const f of M.fields) if (f.t === 'file' && v[f.k]) files[f.k] = await db.get('receipts', v[f.k]);
   const urls = [];
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const html = '<div id="form" style="display:flex;flex-direction:column;gap:14px"></div>';
-  const sugg = k => [...new Set(others.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sugg = f => [...new Set([...others.map(r => r[f.k]).filter(Boolean), ...(f.sug || [])])].sort((a, b) => a.localeCompare(b));
   function field(f) {
     const id = 'f_' + f.k, val = v[f.k] ?? '';
     const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
@@ -193,7 +245,7 @@ async function form(key, M, arg) {
       case 'number': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}"></div>`;
       case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val)}"></div>`;
       case 'tel': return `<div class="col" style="gap:6px">${lab}<input type="tel" id="${id}" value="${esc(val)}" autocomplete="off"></div>`;
-      case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f.k).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
+      case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
       case 'secret': return `<div class="col" style="gap:6px">${lab}<div class="row"><input type="password" id="${id}" value="${esc(val)}" autocomplete="off" spellcheck="false"><button type="button" class="link" data-show="${f.k}" style="padding:0 6px">Show</button><button type="button" class="link" data-copy="${f.k}" style="padding:0 6px">Copy</button></div></div>`;
       case 'file': {
         const b = pend[f.k] || files[f.k]?.blob || files[f.k];

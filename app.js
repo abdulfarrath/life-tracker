@@ -313,7 +313,7 @@ async function Spend(arg) {
 async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
-  const later = ['Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars', 'DB board', 'Windows', 'Computers'];
+  const later = ['Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars'];
   const cnt = await rec.counts(), gcount = await gr.counts();
   return { html: `
     <h1>More</h1>
@@ -388,6 +388,19 @@ async function ImportScreen() {
   const kidsR = allRecs.filter(x => x.mod === 'kid'), GRADE_LIST = ['RR', 'R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
+  const GEN_SKIP = ['appliances', 'water'];
+  const KINDS = [['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])];
+  const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
+  const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint') : []);
+  const genericMap = (headers, M) => {
+    const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set();
+    for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint')) {
+      let hit = -1;
+      for (const n of [f.l.toLowerCase(), f.k.toLowerCase(), ...(f.syn || [])]) { const i = h.findIndex((x, j) => x === n && !used.has(j)); if (i >= 0) { hit = i; break; } }
+      map[f.k] = hit; if (hit >= 0) used.add(hit);
+    }
+    return map;
+  };
   const st = { sheets: null, si: 0, map: {}, noCat: '', file: '', kind: 'expenses', gd: { child: '', newChild: '', school: '', year: String(new Date().getFullYear()), grade: '', scale: '7' } };
   st.gd.child = kidsR.length ? String(kidsR[0].id) : 'new';
   const GFIELDS = [['subject', 'Subject (learning area)', 'Choose a column'], ['component', 'Component ("Total" or empty = the whole subject)', 'Choose a column'], ['t1', 'Term 1 marks', 'Not used'], ['t2', 'Term 2 marks', 'Not used'], ['t3', 'Term 3 marks', 'Not used'], ['t4', 'Term 4 marks', 'Not used'], ['child', 'Child', 'Not in the file'], ['school', 'School', 'Not in the file'], ['year', 'Year', 'Not in the file'], ['grade', 'Grade', 'Not in the file'], ['scale', 'Marks out of', 'Not in the file']];
@@ -395,10 +408,35 @@ async function ImportScreen() {
   const rowsOf = () => st.sheets[st.si].rows;
   const named = re => st.sheets.find((s, i) => i !== st.si && re.test(s.name));
   const firstUse = () => { const i = st.sheets.findIndex(s => ({ water: /water|reading/i, appliances: /appliance/i, grades: /grade|mark|term/i }[st.kind] || /expense/i).test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
-  function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = imp.autoMap(rows[hi] || [], st.kind); }
+  function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = isGen() ? genericMap(rows[hi] || [], rec.MODS[st.kind]) : imp.autoMap(rows[hi] || [], st.kind); }
   function compute() {
     const rows = rowsOf(), m = st.map, data = rows.slice((st.hi || 0) + 1);
     const out = { recs: [], errs: [], dups: 0, newCats: [], newStores: [], defaults: [], min: '', max: '' };
+    if (isGen()) {
+      const fs = genFields();
+      if (fs.some(f => f.req && m[f.k] < 0)) return out;
+      const key = o => fs.map(f => String(o[f.k] ?? '').toLowerCase()).join('|');
+      const have = {}; for (const e of allRecs.filter(x => x.mod === st.kind)) { const k = key(e); have[k] = (have[k] || 0) + 1; }
+      const seen = new Set();
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const o = {}; let err = '';
+        for (const f of fs) {
+          const raw = m[f.k] >= 0 ? r[m[f.k]] ?? '' : ''; let v;
+          if (f.t === 'date') { v = raw === '' ? '' : imp.parseDate(raw); if (raw !== '' && !v) err = `${f.l} not understood (${String(raw).slice(0, 16)})`; }
+          else if (f.t === 'number' || f.t === 'money') { v = raw === '' ? '' : imp.parseAmount(raw); if (raw !== '' && Number.isNaN(v)) err = `${f.l} is not a number (${String(raw).slice(0, 16)})`; }
+          else if (f.t === 'tel' && typeof raw === 'number') v = String(raw).length === 9 ? '0' + raw : String(raw);
+          else v = String(raw).trim();
+          if (f.req && v === '' && !err) err = `no ${f.l}`;
+          o[f.k] = v;
+        }
+        if (err) { out.errs.push(`Row ${r.n}: ${err}`); continue; }
+        const k = key(o);
+        if (have[k] > 0 || seen.has(k)) { if (have[k] > 0) have[k]--; out.dups++; continue; }
+        seen.add(k); out.recs.push(o);
+      }
+      return out;
+    }
     if (st.kind === 'grades') {
       const gd = st.gd, tcols = [1, 2, 3, 4].filter(n => m['t' + n] >= 0);
       out.items = []; out.note = '';
@@ -557,9 +595,9 @@ async function ImportScreen() {
     const box = $('#imp', root);
     const W = st.kind === 'water';
     const head = `<div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Import</h1></div>
-      <div class="card"><label class="f">What are you importing?<select id="kind"><option value="expenses"${W ? '' : ' selected'}>Expenses</option><option value="water"${W ? ' selected' : ''}>Water readings</option><option value="appliances"${st.kind === 'appliances' ? ' selected' : ''}>Appliances</option><option value="grades"${st.kind === 'grades' ? ' selected' : ''}>Grades (terms, subjects, marks)</option></select></label></div>
-      <div class="card"><h2>1. Get the template</h2><span class="note">${W ? 'Fill in one row per reading: the date and the meter reading. ' : st.kind === 'appliances' ? 'Fill in one row per appliance. Receipts and manuals are added in the app afterwards. ' : st.kind === 'grades' ? 'One row per subject component, with a column for each term. A row whose component is "Total" (or empty) is the mark for the whole subject. Term dates and report photos are added in the app afterwards. ' : 'Fill in one row per expense, then bring it back here. '}You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
-        <a class="btn ghost" href="${{ water: 'Life-Tracker-water-template.xlsx', appliances: 'Life-Tracker-appliances-template.xlsx', grades: 'Life-Tracker-grades-template.xlsx' }[st.kind] || 'Life-Tracker-expenses-template.xlsx'}" download>Download the Excel template</a></div>
+      <div class="card"><label class="f">What are you importing?<select id="kind">${KINDS.map(([k, l]) => `<option value="${k}"${st.kind === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+      <div class="card"><h2>1. Get the template</h2><span class="note">${W ? 'Fill in one row per reading: the date and the meter reading. ' : st.kind === 'appliances' ? 'Fill in one row per appliance. Receipts and manuals are added in the app afterwards. ' : isGen() ? `Fill in one row per ${rec.MODS[st.kind].one}. ` : st.kind === 'grades' ? 'One row per subject component, with a column for each term. A row whose component is "Total" (or empty) is the mark for the whole subject. Term dates and report photos are added in the app afterwards. ' : 'Fill in one row per expense, then bring it back here. '}You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
+        <a class="btn ghost" href="${{ water: 'Life-Tracker-water-template.xlsx', appliances: 'Life-Tracker-appliances-template.xlsx', grades: 'Life-Tracker-grades-template.xlsx' }[st.kind] || (isGen() ? `Life-Tracker-${st.kind}-template.xlsx` : '') || 'Life-Tracker-expenses-template.xlsx'}" download>Download the Excel template</a></div>
       <div class="card"><h2>2. Choose your file</h2><button class="btn" id="pick">${st.sheets ? 'Choose a different file' : 'Choose an Excel or CSV file'}</button><input type="file" id="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         ${st.file ? `<span class="note">${esc(st.file)}</span>` : ''}</div>`;
     if (!st.sheets) { box.innerHTML = head; bindPick(box); bindKind(box, root); return; }
@@ -572,15 +610,15 @@ async function ImportScreen() {
       ${m.year < 0 ? `<label class="f">Year<input type="text" inputmode="numeric" data-gd="year" value="${esc(gd.year)}"></label>` : ''}
       ${m.grade < 0 ? `<label class="f">Grade<select data-gd="grade"><option value="">Choose a grade</option>${GRADE_LIST.map(g => `<option value="${g}"${gd.grade === g ? ' selected' : ''}>${g === 'R' ? 'Grade R' : 'Grade ' + g}</option>`).join('')}</select></label>` : ''}
       ${m.scale < 0 ? `<label class="f">Marks are out of<select data-gd="scale"><option value="7"${gd.scale === '7' ? ' selected' : ''}>7 (levels)</option><option value="5"${gd.scale === '5' ? ' selected' : ''}>5 (levels)</option><option value="100"${gd.scale === '100' ? ' selected' : ''}>100 (percentages)</option></select></label>` : ''}`;
-    const need = st.kind === 'grades' ? (m.subject < 0 || m.component < 0 || ![1, 2, 3, 4].some(n => m['t' + n] >= 0) || (m.child < 0 && gd.child === 'new' && !gd.newChild.trim()) || (m.grade < 0 && !gd.grade)) : st.kind === 'appliances' ? m.name < 0 :  W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
-    const unit = { water: 'reading', appliances: 'appliance', grades: 'item' }[st.kind] || 'expense';
+    const need = isGen() ? genFields().some(f => f.req && m[f.k] < 0) : st.kind === 'grades' ? (m.subject < 0 || m.component < 0 || ![1, 2, 3, 4].some(n => m['t' + n] >= 0) || (m.child < 0 && gd.child === 'new' && !gd.newChild.trim()) || (m.grade < 0 && !gd.grade)) : st.kind === 'appliances' ? m.name < 0 :  W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
+    const unit = { water: 'reading', appliances: 'appliance', grades: 'item' }[st.kind] || (isGen() ? rec.MODS[st.kind].one : 'expense');
     box.innerHTML = head + `
       <div class="card"><h2>3. Check the columns</h2>
         ${st.sheets.length > 1 ? `<label class="f">Sheet with the expenses<select id="sheet">${st.sheets.map((s, i) => `<option value="${i}"${i === st.si ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
-        ${st.kind === 'grades' ? gradeFields() : st.kind === 'appliances' ? APP_FIELDS.map(([k, l, n]) => field(k, l, n)).join('') : W ? field('date', 'Date', 'Choose a column') + field('reading', 'Meter reading', 'Choose a column') + field('note', 'Note', 'Not used') : `${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
+        ${isGen() ? genFields().map(f => field(f.k, f.l, f.req ? 'Choose a column' : 'Not used')).join('') : st.kind === 'grades' ? gradeFields() : st.kind === 'appliances' ? APP_FIELDS.map(([k, l, n]) => field(k, l, n)).join('') : W ? field('date', 'Date', 'Choose a column') + field('reading', 'Meter reading', 'Choose a column') + field('note', 'Note', 'Not used') : `${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
         <label class="f">Rows with no category<select id="nocat"><option value=""${st.noCat ? '' : ' selected'}>Skip those rows</option>${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"${st.noCat === c ? ' selected' : ''}>Put them in ${esc(c)}</option>`).join('')}</select></label>`}</div>
       <div class="card"><h2>4. Check the summary</h2>
-        ${need ? `<span class="note">${st.kind === 'grades' ? 'Choose the Subject and Component columns and at least one Term column, then fill in the child and grade.' : `Choose the ${W ? 'Date and Meter reading' : st.kind === 'appliances' ? 'Item' : 'Date, Store and Amount'} column${st.kind === 'appliances' || W ? '' : 's'} above.`}</span>` : `
+        ${need ? `<span class="note">${isGen() ? 'Choose a column for each field marked "Choose a column".' : st.kind === 'grades' ? 'Choose the Subject and Component columns and at least one Term column, then fill in the child and grade.' : `Choose the ${W ? 'Date and Meter reading' : st.kind === 'appliances' ? 'Item' : 'Date, Store and Amount'} column${st.kind === 'appliances' || W ? '' : 's'} above.`}</span>` : `
         <span class="big" style="font-size:24px">${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'} ready</span>
         <span class="note">${esc(o.note || '')}${o.newCats.length ? `New categories (${o.newCats.length}): ${esc(o.newCats.slice(0, 8).join(', '))}${o.newCats.length > 8 ? '…' : ''}.<br>` : ''}${o.newStores.length ? `New stores: ${o.newStores.length}.<br>` : ''}${o.dups ? `Already in the app, skipped: ${o.dups}.<br>` : ''}${o.recs.length && o.min ? `Dates from ${dayLabel(o.min)} to ${dayLabel(o.max)}.` : ''}</span>
         ${o.errs.length ? `<div class="warn">${o.errs.length} row${o.errs.length === 1 ? '' : 's'} will be skipped:<br>${o.errs.slice(0, 6).map(esc).join('<br>')}${o.errs.length > 6 ? '<br>…' : ''}</div>` : ''}`}
