@@ -124,11 +124,16 @@ const SYN = {
   amount: ['amount', 'price', 'cost', 'total', 'spent', 'value'],
   note: ['note', 'notes', 'description', 'details', 'comment', 'memo'],
 };
-export function autoMap(headers) {
-  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set();
-  for (const f of Object.keys(SYN)) {
+const SYN_WATER = {
+  date: ['date', 'day', 'when', 'reading date'],
+  reading: ['reading', 'meter reading', 'meter', 'value', 'kl', 'litres', 'level'],
+  note: ['note', 'notes', 'comment', 'description'],
+};
+export function autoMap(headers, kind = 'expenses') {
+  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = kind === 'water' ? SYN_WATER : SYN;
+  for (const f of Object.keys(syn)) {
     let hit = -1;
-    for (const w of SYN[f]) { const i = h.findIndex((x, j) => x === w && !used.has(j)); if (i >= 0) { hit = i; break; } }
+    for (const w of syn[f]) { const i = h.findIndex((x, j) => x === w && !used.has(j)); if (i >= 0) { hit = i; break; } }
     map[f] = hit; if (hit >= 0) used.add(hit);
   }
   return map;

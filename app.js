@@ -346,15 +346,33 @@ async function Soon(name) {
 /* ---------- Import ---------- */
 async function ImportScreen() {
   const all = await expenses();
-  const st = { sheets: null, si: 0, map: {}, noCat: '', file: '' };
+  const waterRecs = (await db.getAll('records')).filter(x => x.mod === 'water');
+  const st = { sheets: null, si: 0, map: {}, noCat: '', file: '', kind: 'expenses' };
   const html = '<div id="imp" style="display:flex;flex-direction:column;gap:14px"></div>';
   const rowsOf = () => st.sheets[st.si].rows;
   const named = re => st.sheets.find((s, i) => i !== st.si && re.test(s.name));
-  const firstUse = () => { const i = st.sheets.findIndex(s => /expense/i.test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
-  function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = imp.autoMap(rows[hi] || []); }
+  const firstUse = () => { const i = st.sheets.findIndex(s => (st.kind === 'water' ? /water|reading/i : /expense/i).test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
+  function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = imp.autoMap(rows[hi] || [], st.kind); }
   function compute() {
     const rows = rowsOf(), m = st.map, data = rows.slice((st.hi || 0) + 1);
     const out = { recs: [], errs: [], dups: 0, newCats: [], newStores: [], defaults: [], min: '', max: '' };
+    if (st.kind === 'water') {
+      if (m.date < 0 || m.reading < 0) return out;
+      const have = {}; for (const e of waterRecs) { const k = e.date + '|' + e.reading; have[k] = (have[k] || 0) + 1; }
+      const seen = new Set();
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const date = imp.parseDate(r[m.date]), reading = imp.parseAmount(r[m.reading]), note = m.note >= 0 ? String(r[m.note] ?? '').trim() : '';
+        if (!date) { out.errs.push(`Row ${r.n}: date not understood (${String(r[m.date] ?? '').slice(0, 20) || 'empty'})`); continue; }
+        if (!(reading >= 0)) { out.errs.push(`Row ${r.n}: reading is not a number (${String(r[m.reading] ?? '').slice(0, 20) || 'empty'})`); continue; }
+        const k = date + '|' + reading;
+        if (have[k] > 0 || seen.has(k)) { if (have[k] > 0) have[k]--; out.dups++; continue; }
+        seen.add(k);
+        out.recs.push({ date, reading, note });
+        if (!out.min || date < out.min) out.min = date; if (date > out.max) out.max = date;
+      }
+      return out;
+    }
     if (m.date < 0 || m.store < 0 || m.amount < 0) return out;
     const key = (d, s, a, c, n) => [d, s.toLowerCase(), a, c.toLowerCase(), n].join('|');
     const have = {}; for (const e of all) { const k = key(e.date, e.store, e.amount, e.category, e.note || ''); have[k] = (have[k] || 0) + 1; }
@@ -388,33 +406,40 @@ async function ImportScreen() {
   }
   function draw(root) {
     const box = $('#imp', root);
+    const W = st.kind === 'water';
     const head = `<div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Import</h1></div>
-      <div class="card"><h2>1. Get the template</h2><span class="note">Fill in one row per expense, then bring it back here. You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
-        <a class="btn ghost" href="Life-Tracker-expenses-template.xlsx" download>Download the Excel template</a></div>
+      <div class="card"><label class="f">What are you importing?<select id="kind"><option value="expenses"${W ? '' : ' selected'}>Expenses</option><option value="water"${W ? ' selected' : ''}>Water readings</option></select></label></div>
+      <div class="card"><h2>1. Get the template</h2><span class="note">${W ? 'Fill in one row per reading: the date and the meter reading. ' : 'Fill in one row per expense, then bring it back here. '}You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
+        <a class="btn ghost" href="${W ? 'Life-Tracker-water-template.xlsx' : 'Life-Tracker-expenses-template.xlsx'}" download>Download the Excel template</a></div>
       <div class="card"><h2>2. Choose your file</h2><button class="btn" id="pick">${st.sheets ? 'Choose a different file' : 'Choose an Excel or CSV file'}</button><input type="file" id="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         ${st.file ? `<span class="note">${esc(st.file)}</span>` : ''}</div>`;
-    if (!st.sheets) { box.innerHTML = head; bindPick(box); return; }
+    if (!st.sheets) { box.innerHTML = head; bindPick(box); bindKind(box, root); return; }
     const rows = rowsOf(), headers = rows[st.hi || 0] || [], m = st.map, o = compute();
     const opts = (cur, none) => `<option value="-1"${cur < 0 ? ' selected' : ''}>${none}</option>` + headers.map((h, i) => `<option value="${i}"${cur === i ? ' selected' : ''}>${esc(String(h).trim() || 'Column ' + (i + 1))}</option>`).join('');
     const field = (k, label, none) => `<label class="f">${label}<select data-m="${k}">${opts(m[k], none)}</select></label>`;
-    const need = m.date < 0 || m.store < 0 || m.amount < 0;
+    const need = W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
+    const unit = W ? 'reading' : 'expense';
     box.innerHTML = head + `
       <div class="card"><h2>3. Check the columns</h2>
         ${st.sheets.length > 1 ? `<label class="f">Sheet with the expenses<select id="sheet">${st.sheets.map((s, i) => `<option value="${i}"${i === st.si ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
-        ${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
-        <label class="f">Rows with no category<select id="nocat"><option value=""${st.noCat ? '' : ' selected'}>Skip those rows</option>${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"${st.noCat === c ? ' selected' : ''}>Put them in ${esc(c)}</option>`).join('')}</select></label></div>
+        ${W ? field('date', 'Date', 'Choose a column') + field('reading', 'Meter reading', 'Choose a column') + field('note', 'Note', 'Not used') : `${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
+        <label class="f">Rows with no category<select id="nocat"><option value=""${st.noCat ? '' : ' selected'}>Skip those rows</option>${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"${st.noCat === c ? ' selected' : ''}>Put them in ${esc(c)}</option>`).join('')}</select></label>`}</div>
       <div class="card"><h2>4. Check the summary</h2>
-        ${need ? '<span class="note">Choose the Date, Store and Amount columns above.</span>' : `
-        <span class="big" style="font-size:24px">${o.recs.length} expense${o.recs.length === 1 ? '' : 's'} ready</span>
+        ${need ? `<span class="note">Choose the ${W ? 'Date and Meter reading' : 'Date, Store and Amount'} columns above.</span>` : `
+        <span class="big" style="font-size:24px">${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'} ready</span>
         <span class="note">${o.newCats.length ? `New categories (${o.newCats.length}): ${esc(o.newCats.slice(0, 8).join(', '))}${o.newCats.length > 8 ? '…' : ''}.<br>` : ''}${o.newStores.length ? `New stores: ${o.newStores.length}.<br>` : ''}${o.dups ? `Already in the app, skipped: ${o.dups}.<br>` : ''}${o.recs.length ? `Dates from ${dayLabel(o.min)} to ${dayLabel(o.max)}.` : ''}</span>
         ${o.errs.length ? `<div class="warn">${o.errs.length} row${o.errs.length === 1 ? '' : 's'} will be skipped:<br>${o.errs.slice(0, 6).map(esc).join('<br>')}${o.errs.length > 6 ? '<br>…' : ''}</div>` : ''}`}
-        <button class="btn big" id="go" ${o.recs.length ? '' : 'disabled style="opacity:.4"'}>Import ${o.recs.length} expense${o.recs.length === 1 ? '' : 's'}</button></div>`;
-    bindPick(box);
+        <button class="btn big" id="go" ${o.recs.length ? '' : 'disabled style="opacity:.4"'}>Import ${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'}</button></div>`;
+    bindPick(box); bindKind(box, root);
     $$('select[data-m]', box).forEach(x => x.addEventListener('change', () => { st.map[x.dataset.m] = +x.value; draw(root); }));
     const sh = $('#sheet', box); if (sh) sh.addEventListener('change', () => { st.si = +sh.value; setup(); draw(root); });
-    $('#nocat', box).addEventListener('change', e => { st.noCat = e.target.value; draw(root); });
+    const nc = $('#nocat', box); if (nc) nc.addEventListener('change', e => { st.noCat = e.target.value; draw(root); });
     $('#go', box).addEventListener('click', async () => {
       if (!o.recs.length) return;
+      if (W) {
+        await db.addMany('records', o.recs.map(x => ({ mod: 'water', ...x, created: Date.now(), updated: Date.now() })));
+        toast(`Imported ${o.recs.length} readings`); location.hash = '#/m/water'; return;
+      }
       for (const c of o.newCats) if (!CATS.includes(c)) CATS.push(c);
       await saveCats();
       let changed = false;
@@ -424,6 +449,9 @@ async function ImportScreen() {
       Object.assign(F, { period: 'custom', from: o.min, to: o.max, store: 'All', cat: 'All' });
       toast(`Imported ${o.recs.length} expenses`); location.hash = '#/expenses';
     });
+  }
+  function bindKind(box, root) {
+    $('#kind', box).addEventListener('change', e => { st.kind = e.target.value; if (st.sheets) { st.si = firstUse(); setup(); } draw(root); });
   }
   function bindPick(box) {
     $('#pick', box).addEventListener('click', () => $('#file', box).click());
