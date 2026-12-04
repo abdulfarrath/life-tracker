@@ -328,8 +328,9 @@ async function More() {
     <div class="card"><h2>Monthly budget</h2>
       <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
     <div class="col" style="gap:8px"><h2>Coming in later rounds</h2><div class="list">${later.map(l => `<div class="item" style="min-height:48px"><span style="color:var(--grey);font-size:14px">${l}</span></div>`).join('')}</div></div>
-    <p class="note">Version 1, round 2. Your data is stored only on this phone.</p>`,
+    <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
+    if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort().pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
     $('#sb', root).addEventListener('click', async () => {
       const v = parseFloat(String($('#budget', root).value).replace(/\s/g, '').replace(',', '.'));
       if (!(v > 0)) return toast('Enter a number');
@@ -642,7 +643,11 @@ async function render(keepScroll) {
 /* ---------- start ---------- */
 (async function start() {
   rec.init({ esc, svg, ICON, toast, MON, today, shrink });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); });  // a new version just took over
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   CATS = await db.getSetting('cats', CATS);
   await loadPeriods();

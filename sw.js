@@ -1,5 +1,5 @@
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'lt-v10';
+const VERSION = 'lt-v11';
 const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js', './importer.js', './records.js', './Life-Tracker-expenses-template.xlsx',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
+    const net = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
     return hit || net;
   }));
 });
