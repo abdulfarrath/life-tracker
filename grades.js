@@ -51,6 +51,7 @@ async function form({ title, back, fields, v, onSave, onDelete, delText, delBack
     const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
     const wrap = x => `<div class="col" style="gap:6px">${lab}${x}</div>`;
     switch (f.t) {
+      case 'hint': return `<span class="note">${esc(f.text)}</span>`;
       case 'select': return wrap(`<select id="${id}">${f.opts.map(([o, l]) => `<option value="${esc(o)}"${String(o) === String(val) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`);
       case 'date': return wrap(`<input type="date" id="${id}" value="${esc(val)}">`);
       case 'number': return wrap(`<input type="text" inputmode="decimal" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}">`);
@@ -66,7 +67,7 @@ async function form({ title, back, fields, v, onSave, onDelete, delText, delBack
       default: return wrap(`<input type="text" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off">`);
     }
   };
-  const grab = box => fields.forEach(f => { if (f.t === 'file') return; const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
+  const grab = box => fields.forEach(f => { if (f.t === 'file' || f.t === 'hint') return; const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
   function draw(root) {
     const box = root.querySelector('#gform');
     box.innerHTML = `<div class="col"><a class="back" href="${back}">${svg(ICON.back, 18, 2)} Back</a><h1>${esc(title)}</h1></div>
@@ -81,7 +82,7 @@ async function form({ title, back, fields, v, onSave, onDelete, delText, delBack
       grab(box);
       const out = {};
       for (const f of fields) {
-        if (f.t === 'file') continue;
+        if (f.t === 'file' || f.t === 'hint') continue;
         let x = String(v[f.k] ?? '').trim();
         if (f.req && !x) { toast(`Fill in: ${f.l}`); return; }
         if (f.t === 'number' && x) { const n = parseFloat(x.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n)) { toast(`${f.l} must be a number`); return; } x = n; }
@@ -96,8 +97,8 @@ async function form({ title, back, fields, v, onSave, onDelete, delText, delBack
         } else if (v['_rm_' + f.k]) { if (old) await db.del('receipts', old); out[f.k] = null; }
         else out[f.k] = old;
       }
-      try { await onSave(out); } catch (e) { return; }
-      urls.forEach(u => URL.revokeObjectURL(u)); H.toast('Saved'); location.hash = back;
+      let to; try { to = await onSave(out); } catch (e) { return; }
+      urls.forEach(u => URL.revokeObjectURL(u)); H.toast('Saved'); location.hash = typeof to === 'string' ? to : back;
     });
     const dl = box.querySelector('#del');
     if (dl) dl.addEventListener('click', async () => { if (!confirm(`${delText || 'Delete'}? This cannot be undone.`)) return; await onDelete(); H.toast('Deleted'); location.hash = delBack || back; });
@@ -225,7 +226,7 @@ async function termView(id) {
   let url = null; if (rep && (rep.blob.type || '').startsWith('image/')) url = URL.createObjectURL(rep.blob);
   const html = `
     <div class="col"><a class="back" href="#/grades">${svg(ICON.back, 18, 2)} Grades</a>
-      <div class="head"><div class="col"><span class="sub">${gl(t.grade)}${t.start && t.end ? ', ' + full(t.start) + ' to ' + full(t.end) : ''}</span><h1>${esc(termName(t))}</h1></div><a class="link" href="#/grades/termedit/${id}">Edit</a></div></div>
+      <div class="head"><div class="col"><span class="sub">${gl(t.grade)}${t.start && t.end ? ', ' + full(t.start) + ' to ' + full(t.end) : ''}, ${S === 100 ? 'marks are percentages' : 'levels out of ' + S}</span><h1>${esc(termName(t))}</h1></div><a class="link" href="#/grades/termedit/${id}">Edit</a></div></div>
     <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fm(tavg, S)}</span></div>
     ${cats.length ? `<label class="f">Show marks for<select id="cf"><option value="all">All assessments</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)} only</option>`).join('')}</select></label>` : ''}
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>
@@ -259,9 +260,10 @@ async function subjForm(arg, termId) {
   return form({ title: ex ? 'Edit subject' : 'Add subject', back: ex ? '#/grades/subj/' + ex.id : '#/grades/term/' + tid, v: { ...(ex || {}) },
     fields: [
       { k: 'name', l: 'Subject', t: 'combo', req: 1, list, ph: 'Mathematics, English...' },
+      { t: 'hint', text: S === 100 ? 'Marks for this term are percentages. If this school gives levels out of 7, change that with Edit term. After saving you can add the parts of the subject (components), like Phonics or Writing.' : `Marks for this term are levels out of ${S}. After saving you can add the parts of the subject (components), like Phonics or Writing.` },
       { k: 'reported', l: S === 100 ? 'Mark on the term report (%)' : `Mark on the term report (out of ${S})`, t: 'number', ph: S === 100 ? 'e.g. 72' : 'e.g. 6' },
     ],
-    onSave: o => { if (o.reported !== '' && o.reported > S) { H.toast(`The mark cannot be above ${S}`); throw new Error('bad'); } return save('subj', { ...o, term: tid }, ex); },
+    onSave: async o => { if (o.reported !== '' && o.reported > S) { H.toast(`The mark cannot be above ${S}`); throw new Error('bad'); } const id = await save('subj', { ...o, term: tid }, ex); return ex ? undefined : '#/grades/subj/' + id; },
     onDelete: ex && (() => cascadeSubj(d, ex.id)), delText: 'Delete this subject and its assessments', delBack: '#/grades/term/' + tid });
 }
 async function subjView(id) {
@@ -271,6 +273,7 @@ async function subjView(id) {
   const all = d.assess.filter(a => a.subject === id), cats = [...new Set(all.map(a => a.category).filter(Boolean))].sort(byName);
   if (CF !== 'all' && !cats.includes(CF)) CF = 'all';
   const list = all.filter(a => CF === 'all' || a.category === CF).sort((a, b) => (a.date && b.date ? b.date.localeCompare(a.date) || b.id - a.id : a.id - b.id));
+  const sugg = [...new Set(d.subjs.filter(x => x.id !== id && x.name.toLowerCase() === s.name.toLowerCase()).flatMap(x => d.assess.filter(a => a.subject === x.id).sort((p, q) => p.id - q.id).map(a => a.name)))].filter(n => !all.some(a => a.name.toLowerCase() === n.toLowerCase()));
   const hasRep = s.reported !== '' && s.reported != null, v = avg(list), byCat = cats.map(c => ({ c, v: avg(all.filter(a => a.category === c)), n: all.filter(a => a.category === c).length }));
   const html = `
     <div class="col"><a class="back" href="#/grades/term/${t.id}">${svg(ICON.back, 18, 2)} ${esc(termName(t))}</a>
@@ -279,10 +282,27 @@ async function subjView(id) {
       : `<span class="sub">${CF === 'all' ? 'Average of the items below' : esc(CF) + ' average'}</span><span class="big">${fm(v, S)}</span>`}
       ${byCat.length > 1 && CF === 'all' ? `<div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">${byCat.map(x => `<div class="bar"><span>${esc(x.c)}</span><div class="tr"><i style="width:${Math.min(100, x.v || 0)}%"></i></div><b>${fm(x.v, S)}</b></div>`).join('')}</div>` : ''}</div>
     ${cats.length ? `<label class="f">Category<select id="cf"><option value="all">All categories</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+    <div class="card"><h2>Quick add</h2><span class="note">A part of the subject (like Phonics) and its mark out of ${S}. For tests with a date, use the + button.</span>
+      ${sugg.length ? `<div class="chips wrap" id="sg">${sugg.map(n => `<button type="button" class="chip" data-n="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="row"><input type="text" id="qn" placeholder="Component, e.g. Phonics" autocomplete="off"><input type="text" id="qm" inputmode="decimal" placeholder="Mark" autocomplete="off" style="width:96px;flex:none"></div>
+      <button class="btn" id="qa">Add</button></div>
     <div class="col" style="gap:8px"><h2>Components and assessments</h2>
       ${list.length ? `<div class="list">${list.map(a => `<a class="item" href="#/grades/aedit/${a.id}"><span class="col"><span class="t">${esc(a.name)}</span><span class="s">${esc([a.category, a.date ? full(a.date) : ''].filter(Boolean).join(', ') || ' ')}</span></span><span class="col" style="align-items:flex-end"><span class="amt">${num(a.mark)} / ${num(a.outOf)}</span><span class="pill ${cls(a.mark / a.outOf * 100)}">${pc(a.mark / a.outOf * 100)}</span></span></a>`).join('')}</div>` : `<div class="list"><div class="empty">${all.length ? 'Nothing in this category.' : 'Nothing yet. Tap + to add a component (like Phonics) or a test, exam or assignment.'}</div></div>`}</div>
     <a class="link" href="#/grades/subjedit/${id}">Edit subject</a>`;
-  return { html, bind(root) { const cf = root.querySelector('#cf'); if (cf) cf.addEventListener('change', () => { CF = cf.value; H.render(true); }); } };
+  return { html, bind(root) {
+    const cf = root.querySelector('#cf'); if (cf) cf.addEventListener('change', () => { CF = cf.value; H.render(true); });
+    const qn = root.querySelector('#qn'), qm = root.querySelector('#qm');
+    root.querySelectorAll('#sg .chip').forEach(c => c.addEventListener('click', () => { qn.value = c.dataset.n; qm.focus(); }));
+    root.querySelector('#qa').addEventListener('click', async () => {
+      const name = qn.value.trim(), mark = parseFloat(qm.value.replace(/\s/g, '').replace(',', '.'));
+      if (!name) { H.toast('Type the component name'); qn.focus(); return; }
+      if (!(mark >= 0 && mark <= S)) { H.toast(`Mark must be from 0 to ${S}`); qm.focus(); return; }
+      if (all.some(a => a.name.toLowerCase() === name.toLowerCase())) { H.toast('That component is already here'); return; }
+      await db.add('records', { mod: 'assess', subject: id, name, category: '', date: '', mark, outOf: S, note: '', created: Date.now(), updated: Date.now() });
+      H.toast(`Added ${name}`); H.render(true);
+    });
+    qm.addEventListener('keydown', e => { if (e.key === 'Enter') root.querySelector('#qa').click(); });
+  } };
 }
 
 /* ---------- assessment ---------- */
