@@ -345,18 +345,23 @@ async function Soon(name) {
 }
 
 /* ---------- Import ---------- */
-async function commitGrades(items) {
+async function commitGrades(items, tdetails, tdates) {
   const rec = await db.getAll('records'), now = Date.now();
   const kids = new Map(rec.filter(x => x.mod === 'kid').map(k => [k.name.toLowerCase(), k.id]));
   const terms = new Map(rec.filter(x => x.mod === 'term').map(t => [`${t.kid}|${t.year}|${t.term}|${t.grade}`, t]));
   const subjs = new Map(rec.filter(x => x.mod === 'subj').map(x => [`${x.term}|${x.name.toLowerCase()}`, x]));
   const comps = new Set(rec.filter(x => x.mod === 'assess').map(a => `${a.subject}|${a.name.toLowerCase()}`));
+  const dset = new Set(rec.filter(x => x.mod === 'tdate').map(x => `${x.term}|${x.date}|${String(x.text).toLowerCase()}`));
   const add = o => db.add('records', { ...o, created: now, updated: now });
-  for (const it of items) {
+  const getTerm = async it => {
     let kid = kids.get(it.child.toLowerCase());
     if (!kid) { kid = await add({ mod: 'kid', name: it.child, school: it.school || '', grade: it.grade }); kids.set(it.child.toLowerCase(), kid); }
     const tk = `${kid}|${it.year}|${it.term}|${it.grade}`; let term = terms.get(tk);
-    if (!term) { const o = { mod: 'term', kid, year: it.year, term: it.term, grade: it.grade, scale: it.scale, start: '', end: '', report: null }; o.id = await add(o); term = o; terms.set(tk, o); }
+    if (!term) { const o = { mod: 'term', kid, year: it.year, term: it.term, grade: it.grade, scale: it.scale, start: '', end: '', teachers: '', notes: '', report: null }; o.id = await add(o); term = { ...o, created: now }; terms.set(tk, term); }
+    return term;
+  };
+  for (const it of items) {
+    const term = await getTerm(it);
     const sk = `${term.id}|${it.subject.toLowerCase()}`; let subj = subjs.get(sk);
     if (!subj) { const o = { mod: 'subj', term: term.id, name: it.subject, reported: '' }; o.id = await add(o); subj = { ...o, created: now }; subjs.set(sk, subj); }
     if (it.isTotal) {
@@ -365,6 +370,15 @@ async function commitGrades(items) {
       const ck = `${subj.id}|${it.component.toLowerCase()}`;
       if (!comps.has(ck)) { comps.add(ck); await add({ mod: 'assess', subject: subj.id, name: it.component, category: '', date: '', mark: it.mark, outOf: it.scale, note: '' }); }
     }
+  }
+  for (const x of tdetails) {
+    const term = await getTerm(x), patch = {};
+    for (const k of ['start', 'end', 'teachers', 'notes']) if (x[k] && !term[k]) patch[k] = x[k];
+    if (Object.keys(patch).length) { Object.assign(term, patch); await db.put('records', { ...term, updated: now }); }
+  }
+  for (const x of tdates) {
+    const term = await getTerm(x), k = `${term.id}|${x.date}|${x.text.toLowerCase()}`;
+    if (!dset.has(k)) { dset.add(k); await add({ mod: 'tdate', term: term.id, date: x.date, text: x.text }); }
   }
 }
 
@@ -388,6 +402,7 @@ async function ImportScreen() {
     if (st.kind === 'grades') {
       const gd = st.gd, tcols = [1, 2, 3, 4].filter(n => m['t' + n] >= 0);
       out.items = []; out.note = '';
+      out.tdetails = []; out.tdates = [];
       if (m.subject < 0 || m.component < 0 || !tcols.length) return out;
       const t = (r, i) => String(i >= 0 ? r[i] ?? '' : '').trim();
       const kidName = gd.child === 'new' ? gd.newChild.trim() : (kidsR.find(k => String(k.id) === gd.child) || {}).name || '';
@@ -406,23 +421,64 @@ async function ImportScreen() {
           out.items.push({ child, school: m.school >= 0 ? t(r, m.school) : gd.school.trim(), year, grade, term: n, subject, component, isTotal, mark, scale });
         }
       }
+      // extra sheets: Terms (dates, teachers, comments) and Important dates
+      const termRef = (r, mp, sheet) => {
+        const t = i => String(i >= 0 ? r[i] ?? '' : '').trim();
+        const child = mp.child >= 0 ? t(mp.child) : kidName, year = mp.year >= 0 ? parseInt(t(mp.year), 10) : parseInt(gd.year, 10);
+        const gm = (mp.grade >= 0 ? t(mp.grade) : gd.grade).match(/(\d{1,2}|RR|R)\s*$/i), grade = gm ? gm[1].toUpperCase() : '';
+        const tn = parseInt(t(mp.term).replace(/\D/g, ''), 10);
+        const bad = !child ? 'no child' : !(year > 1990 && year < 2100) ? 'year not understood' : !GRADE_LIST.includes(grade) ? 'grade not understood' : !(tn >= 1 && tn <= 4) ? 'term must be 1 to 4' : '';
+        if (bad) { out.errs.push(`${sheet}, row ${r.n}: ${bad}`); return null; }
+        return { child, school: gd.school.trim(), year, grade, term: tn, scale: parseFloat(gd.scale) || 7, t };
+      };
+      out.tdetails = []; out.tdates = [];
+      const ts = named(/^terms?$/i), ds = named(/important dates|^dates$/i);
+      for (const [sh, kind] of [[ts, 'gterms'], [ds, 'gdates']]) {
+        if (!sh) continue;
+        const hi = imp.headerIndex(sh.rows), mp = imp.autoMap(sh.rows[hi] || [], kind), label = sh.name;
+        if (mp.term < 0) { out.errs.push(`${label}: no Term column found`); continue; }
+        for (const r of sh.rows.slice(hi + 1)) {
+          if (r.every(x => x === '' || x == null)) continue;
+          const ref = termRef(r, mp, label); if (!ref) continue;
+          if (kind === 'gterms') {
+            const start = ref.t(mp.start) ? imp.parseDate(r[mp.start]) : '', end = ref.t(mp.end) ? imp.parseDate(r[mp.end]) : '';
+            if ((ref.t(mp.start) && !start) || (ref.t(mp.end) && !end)) { out.errs.push(`${label}, row ${r.n}: date not understood`); continue; }
+            const sc2 = mp.scale >= 0 ? parseFloat(ref.t(mp.scale)) : NaN;
+            out.tdetails.push({ ...ref, scale: sc2 > 0 ? sc2 : ref.scale, start, end, teachers: ref.t(mp.teachers).split(/[;\n]+/).map(x => x.trim()).filter(Boolean).join('\n'), notes: ref.t(mp.notes) });
+          } else {
+            const date = imp.parseDate(r[mp.date]), text = ref.t(mp.text);
+            if (!date) { out.errs.push(`${label}, row ${r.n}: date not understood`); continue; }
+            if (!text) { out.errs.push(`${label}, row ${r.n}: nothing written for the date`); continue; }
+            out.tdates.push({ ...ref, date, text });
+          }
+        }
+      }
       // count what is new, using the same matching rules as the import itself
-      const kids = new Set(kidsR.map(k => k.name.toLowerCase())), terms = new Map(allRecs.filter(x => x.mod === 'term').map(x => [`${x.kid}|${x.year}|${x.term}|${x.grade}`, x.id]));
+      const terms = new Map(allRecs.filter(x => x.mod === 'term').map(x => [`${x.kid}|${x.year}|${x.term}|${x.grade}`, x]));
       const kidId = new Map(kidsR.map(k => [k.name.toLowerCase(), k.id]));
       const subjs = new Map(allRecs.filter(x => x.mod === 'subj').map(x => [`${x.term}|${x.name.toLowerCase()}`, x]));
       const comps = new Set(allRecs.filter(x => x.mod === 'assess').map(x => `${x.subject}|${x.name.toLowerCase()}`));
-      const nk = new Set(), nt = new Set(), ns = new Set(), seen = new Set(); let nc = 0, nr = 0, dup = 0;
+      const dset = new Set(allRecs.filter(x => x.mod === 'tdate').map(x => `${x.term}|${x.date}|${String(x.text).toLowerCase()}`));
+      const nk = new Set(), nt = new Set(), ns = new Set(), seen = new Set(); let nc = 0, nr = 0, dup = 0, nd = 0, tu = 0;
+      const termKey = it => { const kl = it.child.toLowerCase(), kid = kidId.get(kl); if (!kid) nk.add(kl); const tk = kid ? `${kid}|${it.year}|${it.term}|${it.grade}` : `new:${kl}|${it.year}|${it.term}|${it.grade}`; const ex = terms.get(tk); if (!ex) nt.add(tk); return { tk, ex }; };
       for (const it of out.items) {
-        const kl = it.child.toLowerCase(), kid = kidId.get(kl); if (!kid) nk.add(kl);
-        const tk = kid ? `${kid}|${it.year}|${it.term}|${it.grade}` : `new:${kl}|${it.year}|${it.term}|${it.grade}`, tid = terms.get(tk);
-        if (!tid) nt.add(tk);
+        const { tk, ex } = termKey(it), tid = ex && ex.id;
         const sk = `${tid || tk}|${it.subject.toLowerCase()}`, sx = tid ? subjs.get(sk) : null;
         if (!sx) ns.add(sk);
-        if (it.isTotal) { if (sx && sx.reported !== '' && sx.reported != null || seen.has('r' + sk)) dup++; else { nr++; seen.add('r' + sk); } }
+        if (it.isTotal) { if ((sx && sx.reported !== '' && sx.reported != null) || seen.has('r' + sk)) dup++; else { nr++; seen.add('r' + sk); } }
         else { const ck = `${sx ? sx.id : sk}|${it.component.toLowerCase()}`; if (comps.has(ck) || seen.has(ck)) dup++; else { nc++; seen.add(ck); } }
       }
-      out.dups = dup; out.recs = Array(nc + nr).fill(0);
-      out.note = `${nc} component mark${nc === 1 ? '' : 's'} and ${nr} subject mark${nr === 1 ? '' : 's'} to add. New: ${nk.size} child${nk.size === 1 ? '' : 'ren'}, ${nt.size} term${nt.size === 1 ? '' : 's'}, ${ns.size} subject${ns.size === 1 ? '' : 's'}. `;
+      for (const x of out.tdetails) {
+        const { tk, ex } = termKey(x), k = 'td' + tk;
+        const adds = !ex || (x.start && !ex.start) || (x.end && !ex.end) || (x.teachers && !ex.teachers) || (x.notes && !ex.notes);
+        if (adds && !seen.has(k)) { tu++; seen.add(k); } else dup++;
+      }
+      for (const x of out.tdates) {
+        const { tk, ex } = termKey(x), k = `${ex ? ex.id : tk}|${x.date}|${x.text.toLowerCase()}`;
+        if (dset.has(k) || seen.has('d' + k)) dup++; else { nd++; seen.add('d' + k); }
+      }
+      out.dups = dup; out.recs = Array(nc + nr + tu + nd).fill(0);
+      out.note = `${nc} component mark${nc === 1 ? '' : 's'}, ${nr} subject mark${nr === 1 ? '' : 's'}${ts ? `, ${tu} term detail${tu === 1 ? '' : 's'}` : ''}${ds ? `, ${nd} important date${nd === 1 ? '' : 's'}` : ''} to add. New: ${nk.size} child${nk.size === 1 ? '' : 'ren'}, ${nt.size} term${nt.size === 1 ? '' : 's'}, ${ns.size} subject${ns.size === 1 ? '' : 's'}. `;
       return out;
     }
     if (st.kind === 'appliances') {
@@ -517,7 +573,7 @@ async function ImportScreen() {
       ${m.grade < 0 ? `<label class="f">Grade<select data-gd="grade"><option value="">Choose a grade</option>${GRADE_LIST.map(g => `<option value="${g}"${gd.grade === g ? ' selected' : ''}>${g === 'R' ? 'Grade R' : 'Grade ' + g}</option>`).join('')}</select></label>` : ''}
       ${m.scale < 0 ? `<label class="f">Marks are out of<select data-gd="scale"><option value="7"${gd.scale === '7' ? ' selected' : ''}>7 (levels)</option><option value="5"${gd.scale === '5' ? ' selected' : ''}>5 (levels)</option><option value="100"${gd.scale === '100' ? ' selected' : ''}>100 (percentages)</option></select></label>` : ''}`;
     const need = st.kind === 'grades' ? (m.subject < 0 || m.component < 0 || ![1, 2, 3, 4].some(n => m['t' + n] >= 0) || (m.child < 0 && gd.child === 'new' && !gd.newChild.trim()) || (m.grade < 0 && !gd.grade)) : st.kind === 'appliances' ? m.name < 0 :  W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
-    const unit = { water: 'reading', appliances: 'appliance', grades: 'mark' }[st.kind] || 'expense';
+    const unit = { water: 'reading', appliances: 'appliance', grades: 'item' }[st.kind] || 'expense';
     box.innerHTML = head + `
       <div class="card"><h2>3. Check the columns</h2>
         ${st.sheets.length > 1 ? `<label class="f">Sheet with the expenses<select id="sheet">${st.sheets.map((s, i) => `<option value="${i}"${i === st.si ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
@@ -537,8 +593,8 @@ async function ImportScreen() {
     $('#go', box).addEventListener('click', async () => {
       if (!o.recs.length) return;
       if (st.kind === 'grades') {
-        await commitGrades(o.items);
-        toast(`Imported ${o.recs.length} marks`); location.hash = '#/grades'; return;
+        await commitGrades(o.items, o.tdetails || [], o.tdates || []);
+        toast(`Imported ${o.recs.length} items`); location.hash = '#/grades'; return;
       }
       if (st.kind !== 'expenses') {
         await db.addMany('records', o.recs.map(x => ({ mod: st.kind, ...x, ...(st.kind === 'appliances' ? { receipt: null, manual: null } : {}), created: Date.now(), updated: Date.now() })));

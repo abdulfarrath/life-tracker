@@ -190,13 +190,15 @@ async function termForm(arg) {
   const kid = ex ? ex.kid : KID;
   const k = d.kids.find(x => x.id === kid);
   const lastT = d.terms.filter(x => x.kid === kid).sort(termCmp)[0];
-  const v = ex ? { ...ex, scale: String(sc(ex)) } : { year: String(new Date().getFullYear()), term: '1', grade: (k && k.grade) || '1', scale: String(lastT ? sc(lastT) : 100) };
+  const sameYear = d.terms.filter(x => x.kid === kid && x.year === new Date().getFullYear() && x.teachers).sort(termCmp)[0];
+  const v = ex ? { ...ex, scale: String(sc(ex)) } : { year: String(new Date().getFullYear()), term: '1', grade: (k && k.grade) || '1', scale: String(lastT ? sc(lastT) : 100), teachers: sameYear ? sameYear.teachers : '' };
   return form({ title: ex ? 'Edit term' : 'Add a term', back: ex ? '#/grades/term/' + ex.id : '#/grades', v,
     fields: [
       { k: 'year', l: 'Year', t: 'number', req: 1 },
       { k: 'term', l: 'Term', t: 'select', opts: [1, 2, 3, 4].map(n => [String(n), 'Term ' + n]) },
       { k: 'grade', l: 'Grade', t: 'select', opts: GR.map(g => [g, gl(g)]) },
       { k: 'scale', l: 'Marks are given as', t: 'select', opts: [['100', 'A percentage (out of 100)'], ['7', 'A level (out of 7)'], ['5', 'A level (out of 5)']] },
+      { k: 'teachers', l: 'Class teachers (one name per line if more than one)', t: 'long' },
       { k: 'start', l: 'Term starts', t: 'date' },
       { k: 'end', l: 'Term ends', t: 'date' },
       { k: 'notes', l: 'Teacher comments', t: 'long' },
@@ -228,6 +230,7 @@ async function termView(id) {
   const html = `
     <div class="col"><a class="back" href="#/grades">${svg(ICON.back, 18, 2)} Grades</a>
       <div class="head"><div class="col"><span class="sub">${gl(t.grade)}${t.start && t.end ? ', ' + full(t.start) + ' to ' + full(t.end) : ''}, ${S === 100 ? 'marks are percentages' : 'levels out of ' + S}</span><h1>${esc(termName(t))}</h1></div><a class="link" href="#/grades/termedit/${id}">Edit</a></div></div>
+    ${t.teachers ? `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="sub">Class teacher${t.teachers.trim().split(/\n+/).length > 1 ? 's' : ''}:</span>${t.teachers.trim().split(/\n+/).map(n => `<span class="pill">${esc(n.trim())}</span>`).join('')}</div>` : ''}
     <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fm(tavg, S)}</span></div>
     ${cats.length ? `<label class="f">Show marks for<select id="cf"><option value="all">All assessments</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)} only</option>`).join('')}</select></label>` : ''}
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>

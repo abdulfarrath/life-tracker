@@ -147,8 +147,11 @@ const SYN_GRADES = {
   t1: ['term 1', 't1', 'term1'], t2: ['term 2', 't2', 'term2'], t3: ['term 3', 't3', 'term3'], t4: ['term 4', 't4', 'term4'],
   scale: ['marks out of', 'out of', 'scale'],
 };
+const TERM_KEY = { child: ['child', 'learner', 'student'], year: ['year'], grade: ['grade'], term: ['term', 'term number', 'term no'] };
+const SYN_GTERMS = { ...TERM_KEY, start: ['start date', 'term starts', 'starts', 'start'], end: ['end date', 'term ends', 'ends', 'end'], teachers: ['class teachers', 'class teacher', 'teachers', 'teacher'], notes: ['teacher comments', 'comments', 'notes'], scale: ['marks out of', 'out of'] };
+const SYN_GDATES = { ...TERM_KEY, date: ['date', 'important date'], text: ['what is happening', 'what', 'description', 'event', 'note'] };
 export function autoMap(headers, kind = 'expenses') {
-  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = { water: SYN_WATER, appliances: SYN_APPL, grades: SYN_GRADES }[kind] || SYN;
+  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = { water: SYN_WATER, appliances: SYN_APPL, grades: SYN_GRADES, gterms: SYN_GTERMS, gdates: SYN_GDATES }[kind] || SYN;
   for (const f of Object.keys(syn)) {
     let hit = -1;
     for (const w of syn[f]) { const i = h.findIndex((x, j) => x === w && !used.has(j)); if (i >= 0) { hit = i; break; } }
