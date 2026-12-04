@@ -196,7 +196,7 @@ async function termForm(arg) {
       { k: 'year', l: 'Year', t: 'number', req: 1 },
       { k: 'term', l: 'Term', t: 'select', opts: [1, 2, 3, 4].map(n => [String(n), 'Term ' + n]) },
       { k: 'grade', l: 'Grade', t: 'select', opts: GR.map(g => [g, gl(g)]) },
-      { k: 'scale', l: 'Marks are given as', t: 'select', opts: [['100', 'A percentage (out of 100)'], ['7', 'A level (out of 7)']] },
+      { k: 'scale', l: 'Marks are given as', t: 'select', opts: [['100', 'A percentage (out of 100)'], ['7', 'A level (out of 7)'], ['5', 'A level (out of 5)']] },
       { k: 'start', l: 'Term starts', t: 'date' },
       { k: 'end', l: 'Term ends', t: 'date' },
       { k: 'notes', l: 'Teacher comments', t: 'long' },
