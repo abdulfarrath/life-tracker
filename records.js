@@ -151,7 +151,7 @@ async function form(key, M, arg) {
   const sugg = k => [...new Set(others.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   function field(f) {
     const id = 'f_' + f.k, val = v[f.k] ?? '';
-    const lab = `<label class="f" for="${id}">${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</label>`;
+    const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
     switch (f.t) {
       case 'long': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" rows="3">${esc(val)}</textarea></div>`;
       case 'date': return `<div class="col" style="gap:6px">${lab}<input type="date" id="${id}" value="${esc(val)}"></div>`;

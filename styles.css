@@ -42,7 +42,7 @@ h2{margin:0;font-size:15px;font-weight:600}
 .link{display:inline-flex;align-items:center;min-height:44px;color:var(--green-text);font-size:14px;font-weight:600;text-decoration:none;background:none;border:0;font-family:inherit;padding:0}
 .fab{width:48px;height:48px;border-radius:24px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;flex:none}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--grey)}
-input[type=text],input[type=search],input[type=number],input[type=date],input[type=password],input[inputmode]{min-height:48px;width:100%;border:1px solid var(--field);border-radius:12px;background:var(--card);padding:0 14px;font:inherit;font-size:15px;color:var(--text)}
+input[type=text],input[type=tel],input[type=email],input[type=url],input[type=search],input[type=number],input[type=date],input[type=password],input[inputmode]{min-height:48px;width:100%;border:1px solid var(--field);border-radius:12px;background:var(--card);padding:0 14px;font:inherit;font-size:15px;color:var(--text)}
 select{min-height:48px;width:100%;border:1px solid var(--field);border-radius:12px;background:var(--card);padding:0 10px;font:inherit;font-size:15px;color:var(--text);color-scheme:dark;text-overflow:ellipsis}
 input[type=date]{color-scheme:dark}
 .amount{border:2px solid var(--green);border-radius:16px;background:var(--card);padding:14px 18px;display:flex;flex-direction:column;gap:2px}

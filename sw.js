@@ -1,5 +1,5 @@
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'lt-v9';
+const VERSION = 'lt-v10';
 const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js', './importer.js', './records.js', './Life-Tracker-expenses-template.xlsx',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
