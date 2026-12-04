@@ -13,6 +13,8 @@ const daysTo = s => Math.round((new Date(s + 'T00:00:00') - new Date(H.today() +
 const num = v => String(Math.round(v * 10) / 10);
 const pc = v => (v == null ? '-' : num(v) + '%');
 const cls = v => (v == null ? '' : v >= 70 ? 'green' : v >= 50 ? 'amber' : 'red');
+const sc = t => +t.scale || 100;
+const fm = (v, S) => (v == null ? '-' : S === 100 ? num(v) + '%' : num(v * S / 100) + ' / ' + S);
 const avg = l => { const o = l.reduce((s, a) => s + a.outOf, 0); return o > 0 ? l.reduce((s, a) => s + a.mark, 0) / o * 100 : null; };
 const byName = (a, b) => a.localeCompare(b);
 
@@ -22,9 +24,9 @@ async function load() {
   const l = await db.getAll('records'), by = m => l.filter(r => r.mod === m);
   return { kids: by('kid'), terms: by('term'), subjs: by('subj'), assess: by('assess'), tdates: by('tdate') };
 }
-const subjMark = (s, as) => { const m = avg(as); return m != null ? m : (as.length === 0 && s.reported !== '' && s.reported != null && CF === 'all' ? +s.reported : null); };
+const subjMark = (s, as, S) => (CF === 'all' && s.reported !== '' && s.reported != null ? +s.reported / S * 100 : avg(as));
 function termAvg(d, t) {
-  const ms = d.subjs.filter(s => s.term === t.id).map(s => subjMark(s, d.assess.filter(a => a.subject === s.id))).filter(v => v != null);
+  const S = sc(t), ms = d.subjs.filter(s => s.term === t.id).map(s => subjMark(s, d.assess.filter(a => a.subject === s.id), S)).filter(v => v != null);
   return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null;
 }
 const termCmp = (a, b) => b.year - a.year || b.term - a.term;
@@ -160,7 +162,7 @@ async function overview() {
     <div class="row between"><span class="sub">${esc([kid.school, kid.grade ? gl(kid.grade) : ''].filter(Boolean).join(', '))}</span><a class="link" href="#/grades/kid/${kid.id}">Edit child</a></div>
     ${pts.length ? `<div class="card"><h2>Average per term</h2>${chart(pts.map(x => ({ v: x.v, l1: 'T' + x.t.term, l2: "'" + String(x.t.year).slice(2) })))}<span class="note">Each bar is the average of that term's subjects.</span></div>` : ''}
     <div class="col" style="gap:8px"><h2>Terms</h2>
-      ${shown.length ? `<div class="list">${shown.map(t => { const v = termAvg(d, t); return `<a class="item" href="#/grades/term/${t.id}"><span class="col"><span class="t">${esc(termName(t))}</span><span class="s">${gl(t.grade)}${t.start && t.end ? ', ' + short(t.start) + ' to ' + short(t.end) : ''}</span></span>${v != null ? `<span class="pill ${cls(v)}">${pc(v)}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">No terms yet. Tap + to add one.</div></div>'}</div>`;
+      ${shown.length ? `<div class="list">${shown.map(t => { const v = termAvg(d, t); return `<a class="item" href="#/grades/term/${t.id}"><span class="col"><span class="t">${esc(termName(t))}</span><span class="s">${gl(t.grade)}${t.start && t.end ? ', ' + short(t.start) + ' to ' + short(t.end) : ''}</span></span>${v != null ? `<span class="pill ${cls(v)}">${fm(v, sc(t))}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">No terms yet. Tap + to add one.</div></div>'}</div>`;
   return { html, bind(root) {
     root.querySelector('#kid').addEventListener('change', async e => { if (e.target.value === 'new') { location.hash = '#/grades/kid/new'; return; } KID = +e.target.value; await db.setSetting('gradesKid', KID); H.render(); });
     root.querySelector('#gf').addEventListener('change', e => { GF = e.target.value; H.render(true); });
@@ -186,18 +188,20 @@ async function termForm(arg) {
   const d = await load(), ex = arg === 'new' ? null : d.terms.find(t => t.id === arg);
   const kid = ex ? ex.kid : KID;
   const k = d.kids.find(x => x.id === kid);
-  const v = ex ? { ...ex } : { year: String(new Date().getFullYear()), term: '1', grade: (k && k.grade) || '1' };
+  const lastT = d.terms.filter(x => x.kid === kid).sort(termCmp)[0];
+  const v = ex ? { ...ex, scale: String(sc(ex)) } : { year: String(new Date().getFullYear()), term: '1', grade: (k && k.grade) || '1', scale: String(lastT ? sc(lastT) : 100) };
   return form({ title: ex ? 'Edit term' : 'Add a term', back: ex ? '#/grades/term/' + ex.id : '#/grades', v,
     fields: [
       { k: 'year', l: 'Year', t: 'number', req: 1 },
       { k: 'term', l: 'Term', t: 'select', opts: [1, 2, 3, 4].map(n => [String(n), 'Term ' + n]) },
       { k: 'grade', l: 'Grade', t: 'select', opts: GR.map(g => [g, gl(g)]) },
+      { k: 'scale', l: 'Marks are given as', t: 'select', opts: [['100', 'A percentage (out of 100)'], ['7', 'A level (out of 7)']] },
       { k: 'start', l: 'Term starts', t: 'date' },
       { k: 'end', l: 'Term ends', t: 'date' },
       { k: 'report', l: 'Term report (photo or PDF)', t: 'file' },
     ],
     onSave: async o => {
-      o.term = +o.term; o.year = +o.year;
+      o.term = +o.term; o.year = +o.year; o.scale = +o.scale;
       if (o.start && o.end && o.start > o.end) { H.toast('The term cannot end before it starts'); throw new Error('bad'); }
       await save('term', { ...o, kid }, ex);
     },
@@ -211,7 +215,7 @@ async function termView(id) {
   const cats = [...new Set(d.assess.filter(a => subs.some(s => s.id === a.subject)).map(a => a.category).filter(Boolean))].sort(byName);
   if (CF !== 'all' && !cats.includes(CF)) CF = 'all';
   const asOf = s => d.assess.filter(a => a.subject === s.id && (CF === 'all' || a.category === CF));
-  const rows = subs.map(s => ({ s, as: asOf(s), v: subjMark(s, asOf(s)) }));
+  const S = sc(t), rows = subs.map(s => ({ s, as: asOf(s), v: subjMark(s, asOf(s), S) }));
   const vals = rows.map(r => r.v).filter(v => v != null), tavg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   const rep = t.report ? await db.get('receipts', t.report) : null;
   const dates = d.tdates.filter(x => x.term === id).sort((a, b) => a.date.localeCompare(b.date));
@@ -222,10 +226,10 @@ async function termView(id) {
   const html = `
     <div class="col"><a class="back" href="#/grades">${svg(ICON.back, 18, 2)} Grades</a>
       <div class="head"><div class="col"><span class="sub">${gl(t.grade)}${t.start && t.end ? ', ' + full(t.start) + ' to ' + full(t.end) : ''}</span><h1>${esc(termName(t))}</h1></div><a class="link" href="#/grades/termedit/${id}">Edit</a></div></div>
-    <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${pc(tavg)}</span></div>
+    <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fm(tavg, S)}</span></div>
     ${cats.length ? `<label class="f">Show marks for<select id="cf"><option value="all">All assessments</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)} only</option>`).join('')}</select></label>` : ''}
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>
-      ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} assessment${r.as.length === 1 ? '' : 's'}${r.s.reported !== '' && r.s.reported != null ? ', report mark ' + num(+r.s.reported) + '%' : ''}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${pc(r.v)}</span>` : ''}</a>`).join('')}</div>`
+      ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} component${r.as.length === 1 ? '' : 's'} or assessment${r.as.length === 1 ? '' : 's'}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${fm(r.v, S)}</span>` : ''}</a>`).join('')}</div>`
         : `<div class="list"><div class="empty">No subjects yet.</div></div>${prev ? `<button class="btn ghost" id="copy">Copy subjects from ${esc(termName(prev))}</button>` : ''}`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Report</h2></div>
       ${rep ? `${url ? `<img class="thumb" alt="Term report" src="${url}" style="max-height:260px">` : `<span class="note">${esc(rep.name || 'Report file')}</span>`}<button class="btn ghost" id="openrep">Open full size</button>` : `<div class="list"><div class="empty">No report added. Use Edit to add the photo.</div></div>`}</div>
@@ -249,34 +253,34 @@ async function dateForm(arg, termId) {
 /* ---------- subject ---------- */
 async function subjForm(arg, termId) {
   const d = await load(), ex = arg == null ? null : d.subjs.find(s => s.id === arg), tid = ex ? ex.term : termId;
-  const t = d.terms.find(x => x.id === tid);
+  const t = d.terms.find(x => x.id === tid), S = sc(t);
   const have = new Set(d.subjs.filter(s => s.term === tid && (!ex || s.id !== ex.id)).map(s => s.name.toLowerCase()));
   const list = [...new Set(d.subjs.filter(s => d.terms.find(x => x.id === s.term && x.grade === t.grade)).map(s => s.name))].filter(n => !have.has(n.toLowerCase())).sort(byName);
   return form({ title: ex ? 'Edit subject' : 'Add subject', back: ex ? '#/grades/subj/' + ex.id : '#/grades/term/' + tid, v: { ...(ex || {}) },
     fields: [
       { k: 'name', l: 'Subject', t: 'combo', req: 1, list, ph: 'Mathematics, English...' },
-      { k: 'reported', l: 'Mark on the term report (%)', t: 'number', ph: 'e.g. 72' },
+      { k: 'reported', l: S === 100 ? 'Mark on the term report (%)' : `Mark on the term report (out of ${S})`, t: 'number', ph: S === 100 ? 'e.g. 72' : 'e.g. 6' },
     ],
-    onSave: o => save('subj', { ...o, term: tid }, ex),
+    onSave: o => { if (o.reported !== '' && o.reported > S) { H.toast(`The mark cannot be above ${S}`); throw new Error('bad'); } return save('subj', { ...o, term: tid }, ex); },
     onDelete: ex && (() => cascadeSubj(d, ex.id)), delText: 'Delete this subject and its assessments', delBack: '#/grades/term/' + tid });
 }
 async function subjView(id) {
   const { esc, svg, ICON } = H, d = await load(), s = d.subjs.find(x => x.id === id);
   if (!s) return { html: '<h1>Not found</h1><a class="back" href="#/grades">Back</a>' };
-  const t = d.terms.find(x => x.id === s.term);
+  const t = d.terms.find(x => x.id === s.term), S = sc(t);
   const all = d.assess.filter(a => a.subject === id), cats = [...new Set(all.map(a => a.category).filter(Boolean))].sort(byName);
   if (CF !== 'all' && !cats.includes(CF)) CF = 'all';
-  const list = all.filter(a => CF === 'all' || a.category === CF).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-  const v = avg(list), byCat = cats.map(c => ({ c, v: avg(all.filter(a => a.category === c)), n: all.filter(a => a.category === c).length }));
+  const list = all.filter(a => CF === 'all' || a.category === CF).sort((a, b) => (a.date && b.date ? b.date.localeCompare(a.date) || b.id - a.id : a.id - b.id));
+  const hasRep = s.reported !== '' && s.reported != null, v = avg(list), byCat = cats.map(c => ({ c, v: avg(all.filter(a => a.category === c)), n: all.filter(a => a.category === c).length }));
   const html = `
     <div class="col"><a class="back" href="#/grades/term/${t.id}">${svg(ICON.back, 18, 2)} ${esc(termName(t))}</a>
       <div class="head"><div class="col"><span class="sub">${gl(t.grade)}</span><h1>${esc(s.name)}</h1></div><a class="fab" href="#/grades/anew/${id}" aria-label="Add assessment">${svg(ICON.plus, 22, 2)}</a></div></div>
-    <div class="card"><span class="sub">${CF === 'all' ? 'Average from assessments' : esc(CF) + ' average'}</span><span class="big">${pc(v)}</span>
-      ${s.reported !== '' && s.reported != null ? `<span class="sub">Mark on the term report: ${num(+s.reported)}%</span>` : ''}
-      ${byCat.length > 1 && CF === 'all' ? `<div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">${byCat.map(x => `<div class="bar"><span>${esc(x.c)}</span><div class="tr"><i style="width:${Math.min(100, x.v || 0)}%"></i></div><b>${pc(x.v)}</b></div>`).join('')}</div>` : ''}</div>
+    <div class="card">${CF === 'all' && hasRep ? `<span class="sub">Mark on the term report</span><span class="big">${fm(+s.reported / S * 100, S)}</span>${v != null ? `<span class="sub">Average of the items below: ${fm(v, S)}</span>` : ''}`
+      : `<span class="sub">${CF === 'all' ? 'Average of the items below' : esc(CF) + ' average'}</span><span class="big">${fm(v, S)}</span>`}
+      ${byCat.length > 1 && CF === 'all' ? `<div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">${byCat.map(x => `<div class="bar"><span>${esc(x.c)}</span><div class="tr"><i style="width:${Math.min(100, x.v || 0)}%"></i></div><b>${fm(x.v, S)}</b></div>`).join('')}</div>` : ''}</div>
     ${cats.length ? `<label class="f">Category<select id="cf"><option value="all">All categories</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
-    <div class="col" style="gap:8px"><h2>Assessments</h2>
-      ${list.length ? `<div class="list">${list.map(a => `<a class="item" href="#/grades/aedit/${a.id}"><span class="col"><span class="t">${esc(a.name)}</span><span class="s">${esc([a.category, full(a.date)].filter(Boolean).join(', '))}</span></span><span class="col" style="align-items:flex-end"><span class="amt">${num(a.mark)} / ${num(a.outOf)}</span><span class="pill ${cls(a.mark / a.outOf * 100)}">${pc(a.mark / a.outOf * 100)}</span></span></a>`).join('')}</div>` : `<div class="list"><div class="empty">${all.length ? 'Nothing in this category.' : 'No assessments yet. Tap + to add a test, exam or assignment.'}</div></div>`}</div>
+    <div class="col" style="gap:8px"><h2>Components and assessments</h2>
+      ${list.length ? `<div class="list">${list.map(a => `<a class="item" href="#/grades/aedit/${a.id}"><span class="col"><span class="t">${esc(a.name)}</span><span class="s">${esc([a.category, a.date ? full(a.date) : ''].filter(Boolean).join(', ') || ' ')}</span></span><span class="col" style="align-items:flex-end"><span class="amt">${num(a.mark)} / ${num(a.outOf)}</span><span class="pill ${cls(a.mark / a.outOf * 100)}">${pc(a.mark / a.outOf * 100)}</span></span></a>`).join('')}</div>` : `<div class="list"><div class="empty">${all.length ? 'Nothing in this category.' : 'Nothing yet. Tap + to add a component (like Phonics) or a test, exam or assignment.'}</div></div>`}</div>
     <a class="link" href="#/grades/subjedit/${id}">Edit subject</a>`;
   return { html, bind(root) { const cf = root.querySelector('#cf'); if (cf) cf.addEventListener('change', () => { CF = cf.value; H.render(true); }); } };
 }
@@ -284,12 +288,13 @@ async function subjView(id) {
 /* ---------- assessment ---------- */
 async function assessForm(arg, subjId) {
   const d = await load(), ex = arg == null ? null : d.assess.find(a => a.id === arg), sid = ex ? ex.subject : subjId;
+  const subj = d.subjs.find(s => s.id === sid), S = sc(d.terms.find(t => t.id === subj.term));
   const cats = [...new Set([...ACATS, ...d.assess.map(a => a.category).filter(Boolean)])].sort(byName);
-  return form({ title: ex ? 'Edit assessment' : 'Add assessment', back: '#/grades/subj/' + sid, v: ex ? { ...ex } : { date: H.today(), outOf: '100' },
+  return form({ title: ex ? 'Edit assessment' : 'Add assessment', back: '#/grades/subj/' + sid, v: ex ? { ...ex } : { date: S === 100 ? H.today() : '', outOf: String(S) },
     fields: [
-      { k: 'name', l: 'What was assessed', t: 'text', req: 1, ph: 'Fractions test, Term exam...' },
-      { k: 'category', l: 'Category', t: 'combo', list: cats, req: 1 },
-      { k: 'date', l: 'Date', t: 'date', req: 1 },
+      { k: 'name', l: 'Component or assessment', t: 'text', req: 1, ph: 'Phonics, Fractions test, Term exam...' },
+      { k: 'category', l: 'Category', t: 'combo', list: cats },
+      { k: 'date', l: 'Date', t: 'date' },
       { k: 'mark', l: 'Mark obtained', t: 'number', req: 1 },
       { k: 'outOf', l: 'Out of', t: 'number', req: 1 },
       { k: 'note', l: 'Note', t: 'long' },

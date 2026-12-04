@@ -140,8 +140,15 @@ const SYN_APPL = {
   months: ['warranty (months)', 'warranty months', 'warranty', 'months', 'warranty period'],
   notes: ['notes', 'note', 'comment', 'description'],
 };
+const SYN_GRADES = {
+  child: ['child', 'learner', 'student'], school: ['school'], year: ['year'], grade: ['grade'],
+  subject: ['subject name', 'learning area', 'name'],
+  component: ['component', 'assessment', 'skill', 'subject'],
+  t1: ['term 1', 't1', 'term1'], t2: ['term 2', 't2', 'term2'], t3: ['term 3', 't3', 'term3'], t4: ['term 4', 't4', 'term4'],
+  scale: ['marks out of', 'out of', 'scale'],
+};
 export function autoMap(headers, kind = 'expenses') {
-  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = { water: SYN_WATER, appliances: SYN_APPL }[kind] || SYN;
+  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = { water: SYN_WATER, appliances: SYN_APPL, grades: SYN_GRADES }[kind] || SYN;
   for (const f of Object.keys(syn)) {
     let hit = -1;
     for (const w of syn[f]) { const i = h.findIndex((x, j) => x === w && !used.has(j)); if (i >= 0) { hit = i; break; } }

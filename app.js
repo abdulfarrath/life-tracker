@@ -345,20 +345,86 @@ async function Soon(name) {
 }
 
 /* ---------- Import ---------- */
+async function commitGrades(items) {
+  const rec = await db.getAll('records'), now = Date.now();
+  const kids = new Map(rec.filter(x => x.mod === 'kid').map(k => [k.name.toLowerCase(), k.id]));
+  const terms = new Map(rec.filter(x => x.mod === 'term').map(t => [`${t.kid}|${t.year}|${t.term}|${t.grade}`, t]));
+  const subjs = new Map(rec.filter(x => x.mod === 'subj').map(x => [`${x.term}|${x.name.toLowerCase()}`, x]));
+  const comps = new Set(rec.filter(x => x.mod === 'assess').map(a => `${a.subject}|${a.name.toLowerCase()}`));
+  const add = o => db.add('records', { ...o, created: now, updated: now });
+  for (const it of items) {
+    let kid = kids.get(it.child.toLowerCase());
+    if (!kid) { kid = await add({ mod: 'kid', name: it.child, school: it.school || '', grade: it.grade }); kids.set(it.child.toLowerCase(), kid); }
+    const tk = `${kid}|${it.year}|${it.term}|${it.grade}`; let term = terms.get(tk);
+    if (!term) { const o = { mod: 'term', kid, year: it.year, term: it.term, grade: it.grade, scale: it.scale, start: '', end: '', report: null }; o.id = await add(o); term = o; terms.set(tk, o); }
+    const sk = `${term.id}|${it.subject.toLowerCase()}`; let subj = subjs.get(sk);
+    if (!subj) { const o = { mod: 'subj', term: term.id, name: it.subject, reported: '' }; o.id = await add(o); subj = { ...o, created: now }; subjs.set(sk, subj); }
+    if (it.isTotal) {
+      if (subj.reported === '' || subj.reported == null) { subj.reported = it.mark; await db.put('records', { ...subj, updated: now }); }
+    } else {
+      const ck = `${subj.id}|${it.component.toLowerCase()}`;
+      if (!comps.has(ck)) { comps.add(ck); await add({ mod: 'assess', subject: subj.id, name: it.component, category: '', date: '', mark: it.mark, outOf: it.scale, note: '' }); }
+    }
+  }
+}
+
 async function ImportScreen() {
   const all = await expenses();
   const allRecs = await db.getAll('records');
+  const kidsR = allRecs.filter(x => x.mod === 'kid'), GRADE_LIST = ['R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
-  const st = { sheets: null, si: 0, map: {}, noCat: '', file: '', kind: 'expenses' };
+  const st = { sheets: null, si: 0, map: {}, noCat: '', file: '', kind: 'expenses', gd: { child: '', newChild: '', school: '', year: String(new Date().getFullYear()), grade: '', scale: '7' } };
+  st.gd.child = kidsR.length ? String(kidsR[0].id) : 'new';
+  const GFIELDS = [['subject', 'Subject (learning area)', 'Choose a column'], ['component', 'Component ("Total" or empty = the whole subject)', 'Choose a column'], ['t1', 'Term 1 marks', 'Not used'], ['t2', 'Term 2 marks', 'Not used'], ['t3', 'Term 3 marks', 'Not used'], ['t4', 'Term 4 marks', 'Not used'], ['child', 'Child', 'Not in the file'], ['school', 'School', 'Not in the file'], ['year', 'Year', 'Not in the file'], ['grade', 'Grade', 'Not in the file'], ['scale', 'Marks out of', 'Not in the file']];
   const html = '<div id="imp" style="display:flex;flex-direction:column;gap:14px"></div>';
   const rowsOf = () => st.sheets[st.si].rows;
   const named = re => st.sheets.find((s, i) => i !== st.si && re.test(s.name));
-  const firstUse = () => { const i = st.sheets.findIndex(s => ({ water: /water|reading/i, appliances: /appliance/i }[st.kind] || /expense/i).test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
+  const firstUse = () => { const i = st.sheets.findIndex(s => ({ water: /water|reading/i, appliances: /appliance/i, grades: /grade|mark|term/i }[st.kind] || /expense/i).test(s.name)); if (i >= 0) return i; const j = st.sheets.findIndex(s => !/^(read ?me|categor|stores?)/i.test(s.name)); return j >= 0 ? j : 0; };
   function setup() { const rows = rowsOf(), hi = imp.headerIndex(rows); st.hi = hi; st.map = imp.autoMap(rows[hi] || [], st.kind); }
   function compute() {
     const rows = rowsOf(), m = st.map, data = rows.slice((st.hi || 0) + 1);
     const out = { recs: [], errs: [], dups: 0, newCats: [], newStores: [], defaults: [], min: '', max: '' };
+    if (st.kind === 'grades') {
+      const gd = st.gd, tcols = [1, 2, 3, 4].filter(n => m['t' + n] >= 0);
+      out.items = []; out.note = '';
+      if (m.subject < 0 || m.component < 0 || !tcols.length) return out;
+      const t = (r, i) => String(i >= 0 ? r[i] ?? '' : '').trim();
+      const kidName = gd.child === 'new' ? gd.newChild.trim() : (kidsR.find(k => String(k.id) === gd.child) || {}).name || '';
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const subject = t(r, m.subject), component = t(r, m.component), isTotal = !component || /^total$/i.test(component);
+        const child = m.child >= 0 ? t(r, m.child) : kidName, year = m.year >= 0 ? parseInt(t(r, m.year), 10) : parseInt(gd.year, 10);
+        const gm = (m.grade >= 0 ? t(r, m.grade) : gd.grade).match(/(\d{1,2}|R)\s*$/i), grade = gm ? gm[1].toUpperCase() : '';
+        const scale = m.scale >= 0 ? parseFloat(t(r, m.scale)) : parseFloat(gd.scale);
+        const bad = !subject ? 'no subject' : !child ? 'no child' : !(year > 1990 && year < 2100) ? 'year not understood' : !GRADE_LIST.includes(grade) ? 'grade not understood' : !(scale > 0) ? 'marks-out-of not understood' : '';
+        if (bad) { out.errs.push(`Row ${r.n}: ${bad}`); continue; }
+        for (const n of tcols) {
+          const raw = r[m['t' + n]]; if (raw === '' || raw == null) continue;
+          const mark = imp.parseAmount(raw);
+          if (!(mark >= 0) || mark > scale) { out.errs.push(`Row ${r.n}, Term ${n}: mark not valid (${String(raw).slice(0, 12)} of ${scale})`); continue; }
+          out.items.push({ child, school: m.school >= 0 ? t(r, m.school) : gd.school.trim(), year, grade, term: n, subject, component, isTotal, mark, scale });
+        }
+      }
+      // count what is new, using the same matching rules as the import itself
+      const kids = new Set(kidsR.map(k => k.name.toLowerCase())), terms = new Map(allRecs.filter(x => x.mod === 'term').map(x => [`${x.kid}|${x.year}|${x.term}|${x.grade}`, x.id]));
+      const kidId = new Map(kidsR.map(k => [k.name.toLowerCase(), k.id]));
+      const subjs = new Map(allRecs.filter(x => x.mod === 'subj').map(x => [`${x.term}|${x.name.toLowerCase()}`, x]));
+      const comps = new Set(allRecs.filter(x => x.mod === 'assess').map(x => `${x.subject}|${x.name.toLowerCase()}`));
+      const nk = new Set(), nt = new Set(), ns = new Set(), seen = new Set(); let nc = 0, nr = 0, dup = 0;
+      for (const it of out.items) {
+        const kl = it.child.toLowerCase(), kid = kidId.get(kl); if (!kid) nk.add(kl);
+        const tk = kid ? `${kid}|${it.year}|${it.term}|${it.grade}` : `new:${kl}|${it.year}|${it.term}|${it.grade}`, tid = terms.get(tk);
+        if (!tid) nt.add(tk);
+        const sk = `${tid || tk}|${it.subject.toLowerCase()}`, sx = tid ? subjs.get(sk) : null;
+        if (!sx) ns.add(sk);
+        if (it.isTotal) { if (sx && sx.reported !== '' && sx.reported != null || seen.has('r' + sk)) dup++; else { nr++; seen.add('r' + sk); } }
+        else { const ck = `${sx ? sx.id : sk}|${it.component.toLowerCase()}`; if (comps.has(ck) || seen.has(ck)) dup++; else { nc++; seen.add(ck); } }
+      }
+      out.dups = dup; out.recs = Array(nc + nr).fill(0);
+      out.note = `${nc} component mark${nc === 1 ? '' : 's'} and ${nr} subject mark${nr === 1 ? '' : 's'} to add. New: ${nk.size} child${nk.size === 1 ? '' : 'ren'}, ${nt.size} term${nt.size === 1 ? '' : 's'}, ${ns.size} subject${ns.size === 1 ? '' : 's'}. `;
+      return out;
+    }
     if (st.kind === 'appliances') {
       if (m.name < 0) return out;
       const g = (r, i) => (i >= 0 ? r[i] ?? '' : '');
@@ -435,34 +501,45 @@ async function ImportScreen() {
     const box = $('#imp', root);
     const W = st.kind === 'water';
     const head = `<div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Import</h1></div>
-      <div class="card"><label class="f">What are you importing?<select id="kind"><option value="expenses"${W ? '' : ' selected'}>Expenses</option><option value="water"${W ? ' selected' : ''}>Water readings</option><option value="appliances"${st.kind === 'appliances' ? ' selected' : ''}>Appliances</option></select></label></div>
-      <div class="card"><h2>1. Get the template</h2><span class="note">${W ? 'Fill in one row per reading: the date and the meter reading. ' : st.kind === 'appliances' ? 'Fill in one row per appliance. Receipts and manuals are added in the app afterwards. ' : 'Fill in one row per expense, then bring it back here. '}You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
-        <a class="btn ghost" href="${{ water: 'Life-Tracker-water-template.xlsx', appliances: 'Life-Tracker-appliances-template.xlsx' }[st.kind] || 'Life-Tracker-expenses-template.xlsx'}" download>Download the Excel template</a></div>
+      <div class="card"><label class="f">What are you importing?<select id="kind"><option value="expenses"${W ? '' : ' selected'}>Expenses</option><option value="water"${W ? ' selected' : ''}>Water readings</option><option value="appliances"${st.kind === 'appliances' ? ' selected' : ''}>Appliances</option><option value="grades"${st.kind === 'grades' ? ' selected' : ''}>Grades (terms, subjects, marks)</option></select></label></div>
+      <div class="card"><h2>1. Get the template</h2><span class="note">${W ? 'Fill in one row per reading: the date and the meter reading. ' : st.kind === 'appliances' ? 'Fill in one row per appliance. Receipts and manuals are added in the app afterwards. ' : st.kind === 'grades' ? 'One row per subject component, with a column for each term. A row whose component is "Total" (or empty) is the mark for the whole subject. Term dates and report photos are added in the app afterwards. ' : 'Fill in one row per expense, then bring it back here. '}You can also choose a CSV exported from Notion directly. The app lets you match its columns.</span>
+        <a class="btn ghost" href="${{ water: 'Life-Tracker-water-template.xlsx', appliances: 'Life-Tracker-appliances-template.xlsx', grades: 'Life-Tracker-grades-template.xlsx' }[st.kind] || 'Life-Tracker-expenses-template.xlsx'}" download>Download the Excel template</a></div>
       <div class="card"><h2>2. Choose your file</h2><button class="btn" id="pick">${st.sheets ? 'Choose a different file' : 'Choose an Excel or CSV file'}</button><input type="file" id="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         ${st.file ? `<span class="note">${esc(st.file)}</span>` : ''}</div>`;
     if (!st.sheets) { box.innerHTML = head; bindPick(box); bindKind(box, root); return; }
     const rows = rowsOf(), headers = rows[st.hi || 0] || [], m = st.map, o = compute();
     const opts = (cur, none) => `<option value="-1"${cur < 0 ? ' selected' : ''}>${none}</option>` + headers.map((h, i) => `<option value="${i}"${cur === i ? ' selected' : ''}>${esc(String(h).trim() || 'Column ' + (i + 1))}</option>`).join('');
     const field = (k, label, none) => `<label class="f">${label}<select data-m="${k}">${opts(m[k], none)}</select></label>`;
-    const need = st.kind === 'appliances' ? m.name < 0 : W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
-    const unit = { water: 'reading', appliances: 'appliance' }[st.kind] || 'expense';
+    const gd = st.gd;
+    const gradeFields = () => GFIELDS.map(([k, l, n]) => field(k, l, n)).join('') + `
+      ${m.child < 0 ? `<label class="f">Child<select data-gd="child">${kidsR.map(k => `<option value="${k.id}"${gd.child === String(k.id) ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}<option value="new"${gd.child === 'new' ? ' selected' : ''}>A new child</option></select></label>${gd.child === 'new' ? `<label class="f">Child's name<input type="text" data-gd="newChild" value="${esc(gd.newChild)}"></label><label class="f">School (optional)<input type="text" data-gd="school" value="${esc(gd.school)}"></label>` : ''}` : ''}
+      ${m.year < 0 ? `<label class="f">Year<input type="text" inputmode="numeric" data-gd="year" value="${esc(gd.year)}"></label>` : ''}
+      ${m.grade < 0 ? `<label class="f">Grade<select data-gd="grade"><option value="">Choose a grade</option>${GRADE_LIST.map(g => `<option value="${g}"${gd.grade === g ? ' selected' : ''}>${g === 'R' ? 'Grade R' : 'Grade ' + g}</option>`).join('')}</select></label>` : ''}
+      ${m.scale < 0 ? `<label class="f">Marks are out of<select data-gd="scale"><option value="7"${gd.scale === '7' ? ' selected' : ''}>7 (levels)</option><option value="100"${gd.scale === '100' ? ' selected' : ''}>100 (percentages)</option></select></label>` : ''}`;
+    const need = st.kind === 'grades' ? (m.subject < 0 || m.component < 0 || ![1, 2, 3, 4].some(n => m['t' + n] >= 0) || (m.child < 0 && gd.child === 'new' && !gd.newChild.trim()) || (m.grade < 0 && !gd.grade)) : st.kind === 'appliances' ? m.name < 0 :  W ? m.date < 0 || m.reading < 0 : m.date < 0 || m.store < 0 || m.amount < 0;
+    const unit = { water: 'reading', appliances: 'appliance', grades: 'mark' }[st.kind] || 'expense';
     box.innerHTML = head + `
       <div class="card"><h2>3. Check the columns</h2>
         ${st.sheets.length > 1 ? `<label class="f">Sheet with the expenses<select id="sheet">${st.sheets.map((s, i) => `<option value="${i}"${i === st.si ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
-        ${st.kind === 'appliances' ? APP_FIELDS.map(([k, l, n]) => field(k, l, n)).join('') : W ? field('date', 'Date', 'Choose a column') + field('reading', 'Meter reading', 'Choose a column') + field('note', 'Note', 'Not used') : `${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
+        ${st.kind === 'grades' ? gradeFields() : st.kind === 'appliances' ? APP_FIELDS.map(([k, l, n]) => field(k, l, n)).join('') : W ? field('date', 'Date', 'Choose a column') + field('reading', 'Meter reading', 'Choose a column') + field('note', 'Note', 'Not used') : `${field('date', 'Date', 'Choose a column')}${field('store', 'Store', 'Choose a column')}${field('amount', 'Amount', 'Choose a column')}${field('category', 'Category', 'No category column')}${field('note', 'Note', 'Not used')}
         <label class="f">Rows with no category<select id="nocat"><option value=""${st.noCat ? '' : ' selected'}>Skip those rows</option>${[...CATS].sort((a, b) => a.localeCompare(b)).map(c => `<option value="${esc(c)}"${st.noCat === c ? ' selected' : ''}>Put them in ${esc(c)}</option>`).join('')}</select></label>`}</div>
       <div class="card"><h2>4. Check the summary</h2>
-        ${need ? `<span class="note">Choose the ${W ? 'Date and Meter reading' : st.kind === 'appliances' ? 'Item' : 'Date, Store and Amount'} column${st.kind === 'appliances' || W ? '' : 's'} above.</span>` : `
+        ${need ? `<span class="note">${st.kind === 'grades' ? 'Choose the Subject and Component columns and at least one Term column, then fill in the child and grade.' : `Choose the ${W ? 'Date and Meter reading' : st.kind === 'appliances' ? 'Item' : 'Date, Store and Amount'} column${st.kind === 'appliances' || W ? '' : 's'} above.`}</span>` : `
         <span class="big" style="font-size:24px">${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'} ready</span>
-        <span class="note">${o.newCats.length ? `New categories (${o.newCats.length}): ${esc(o.newCats.slice(0, 8).join(', '))}${o.newCats.length > 8 ? '…' : ''}.<br>` : ''}${o.newStores.length ? `New stores: ${o.newStores.length}.<br>` : ''}${o.dups ? `Already in the app, skipped: ${o.dups}.<br>` : ''}${o.recs.length && o.min ? `Dates from ${dayLabel(o.min)} to ${dayLabel(o.max)}.` : ''}</span>
+        <span class="note">${esc(o.note || '')}${o.newCats.length ? `New categories (${o.newCats.length}): ${esc(o.newCats.slice(0, 8).join(', '))}${o.newCats.length > 8 ? '…' : ''}.<br>` : ''}${o.newStores.length ? `New stores: ${o.newStores.length}.<br>` : ''}${o.dups ? `Already in the app, skipped: ${o.dups}.<br>` : ''}${o.recs.length && o.min ? `Dates from ${dayLabel(o.min)} to ${dayLabel(o.max)}.` : ''}</span>
         ${o.errs.length ? `<div class="warn">${o.errs.length} row${o.errs.length === 1 ? '' : 's'} will be skipped:<br>${o.errs.slice(0, 6).map(esc).join('<br>')}${o.errs.length > 6 ? '<br>…' : ''}</div>` : ''}`}
         <button class="btn big" id="go" ${o.recs.length ? '' : 'disabled style="opacity:.4"'}>Import ${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'}</button></div>`;
     bindPick(box); bindKind(box, root);
+    $$('[data-gd]', box).forEach(x => x.addEventListener('change', () => { st.gd[x.dataset.gd] = x.value; draw(root); }));
     $$('select[data-m]', box).forEach(x => x.addEventListener('change', () => { st.map[x.dataset.m] = +x.value; draw(root); }));
     const sh = $('#sheet', box); if (sh) sh.addEventListener('change', () => { st.si = +sh.value; setup(); draw(root); });
     const nc = $('#nocat', box); if (nc) nc.addEventListener('change', e => { st.noCat = e.target.value; draw(root); });
     $('#go', box).addEventListener('click', async () => {
       if (!o.recs.length) return;
+      if (st.kind === 'grades') {
+        await commitGrades(o.items);
+        toast(`Imported ${o.recs.length} marks`); location.hash = '#/grades'; return;
+      }
       if (st.kind !== 'expenses') {
         await db.addMany('records', o.recs.map(x => ({ mod: st.kind, ...x, ...(st.kind === 'appliances' ? { receipt: null, manual: null } : {}), created: Date.now(), updated: Date.now() })));
         toast(`Imported ${o.recs.length} ${unit}${o.recs.length === 1 ? '' : 's'}`); location.hash = '#/m/' + st.kind; return;
