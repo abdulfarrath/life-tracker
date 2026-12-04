@@ -4,8 +4,8 @@ import * as db from './db.js';
 let H;
 export const init = h => { H = h; };
 
-const GR = ['R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
-const gl = g => (g === 'R' ? 'Grade R' : 'Grade ' + g);
+const GR = ['RR', 'R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
+const gl = g => 'Grade ' + g;
 const ACATS = ['Test', 'Exam', 'Assignment', 'Project', 'Practical', 'Oral', 'Classwork'];
 const short = s => { const [, m, d] = s.split('-'); return `${+d} ${H.MON[m - 1]}`; };
 const full = s => `${short(s)} ${s.slice(0, 4)}`;
@@ -199,6 +199,7 @@ async function termForm(arg) {
       { k: 'scale', l: 'Marks are given as', t: 'select', opts: [['100', 'A percentage (out of 100)'], ['7', 'A level (out of 7)']] },
       { k: 'start', l: 'Term starts', t: 'date' },
       { k: 'end', l: 'Term ends', t: 'date' },
+      { k: 'notes', l: 'Teacher comments', t: 'long' },
       { k: 'report', l: 'Term report (photo or PDF)', t: 'file' },
     ],
     onSave: async o => {
@@ -232,6 +233,8 @@ async function termView(id) {
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>
       ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} component${r.as.length === 1 ? '' : 's'} or assessment${r.as.length === 1 ? '' : 's'}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${fm(r.v, S)}</span>` : ''}</a>`).join('')}</div>`
         : `<div class="list"><div class="empty">No subjects yet.</div></div>${prev ? `<button class="btn ghost" id="copy">Copy subjects from ${esc(termName(prev))}</button>` : ''}`}</div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Teacher comments</h2><a class="link" href="#/grades/termedit/${id}">${t.notes ? 'Edit' : '+ Add'}</a></div>
+      ${t.notes ? `<div class="card"><span style="white-space:pre-wrap;font-size:15px;line-height:1.5">${esc(t.notes)}</span></div>` : '<div class="list"><div class="empty">No comments added yet.</div></div>'}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Report</h2></div>
       ${rep ? `${url ? `<img class="thumb" alt="Term report" src="${url}" style="max-height:260px">` : `<span class="note">${esc(rep.name || 'Report file')}</span>`}<button class="btn ghost" id="openrep">Open full size</button>` : `<div class="list"><div class="empty">No report added. Use Edit to add the photo.</div></div>`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Important dates</h2><a class="link" href="#/grades/dnew/${id}">+ Add date</a></div>

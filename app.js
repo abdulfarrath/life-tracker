@@ -371,7 +371,7 @@ async function commitGrades(items) {
 async function ImportScreen() {
   const all = await expenses();
   const allRecs = await db.getAll('records');
-  const kidsR = allRecs.filter(x => x.mod === 'kid'), GRADE_LIST = ['R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
+  const kidsR = allRecs.filter(x => x.mod === 'kid'), GRADE_LIST = ['RR', 'R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
   const st = { sheets: null, si: 0, map: {}, noCat: '', file: '', kind: 'expenses', gd: { child: '', newChild: '', school: '', year: String(new Date().getFullYear()), grade: '', scale: '7' } };
@@ -395,7 +395,7 @@ async function ImportScreen() {
         if (r.every(x => x === '' || x == null)) continue;
         const subject = t(r, m.subject), component = t(r, m.component), isTotal = !component || /^total$/i.test(component);
         const child = m.child >= 0 ? t(r, m.child) : kidName, year = m.year >= 0 ? parseInt(t(r, m.year), 10) : parseInt(gd.year, 10);
-        const gm = (m.grade >= 0 ? t(r, m.grade) : gd.grade).match(/(\d{1,2}|R)\s*$/i), grade = gm ? gm[1].toUpperCase() : '';
+        const gm = (m.grade >= 0 ? t(r, m.grade) : gd.grade).match(/(\d{1,2}|RR|R)\s*$/i), grade = gm ? gm[1].toUpperCase() : '';
         const scale = m.scale >= 0 ? parseFloat(t(r, m.scale)) : parseFloat(gd.scale);
         const bad = !subject ? 'no subject' : !child ? 'no child' : !(year > 1990 && year < 2100) ? 'year not understood' : !GRADE_LIST.includes(grade) ? 'grade not understood' : !(scale > 0) ? 'marks-out-of not understood' : '';
         if (bad) { out.errs.push(`Row ${r.n}: ${bad}`); continue; }
