@@ -129,8 +129,19 @@ const SYN_WATER = {
   reading: ['reading', 'meter reading', 'meter', 'value', 'kl', 'litres', 'level'],
   note: ['note', 'notes', 'comment', 'description'],
 };
+const SYN_APPL = {
+  name: ['item', 'appliance', 'name', 'product', 'title'],
+  brand: ['brand', 'make', 'manufacturer'],
+  model: ['model', 'model number', 'model no', 'model no.'],
+  serial: ['serial number', 'serial', 'serial no', 'serial no.', 'sn'],
+  store: ['store', 'bought at', 'shop', 'retailer', 'purchased from'],
+  bought: ['date bought', 'date', 'purchase date', 'bought', 'purchased'],
+  price: ['price', 'cost', 'amount', 'paid'],
+  months: ['warranty (months)', 'warranty months', 'warranty', 'months', 'warranty period'],
+  notes: ['notes', 'note', 'comment', 'description'],
+};
 export function autoMap(headers, kind = 'expenses') {
-  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = kind === 'water' ? SYN_WATER : SYN;
+  const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set(), syn = { water: SYN_WATER, appliances: SYN_APPL }[kind] || SYN;
   for (const f of Object.keys(syn)) {
     let hit = -1;
     for (const w of syn[f]) { const i = h.findIndex((x, j) => x === w && !used.has(j)); if (i >= 0) { hit = i; break; } }

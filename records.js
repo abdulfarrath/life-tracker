@@ -14,7 +14,9 @@ export const MODS = {
     title: 'Appliances', one: 'appliance', blurb: 'Is it still under warranty?',
     fields: [
       { k: 'name', l: 'Item', t: 'text', req: 1, ph: 'Fridge, washing machine...' },
-      { k: 'brand', l: 'Brand and model', t: 'text' },
+      { k: 'brand', l: 'Brand', t: 'text' },
+      { k: 'model', l: 'Model', t: 'text' },
+      { k: 'serial', l: 'Serial number', t: 'text' },
       { k: 'store', l: 'Bought at', t: 'combo' },
       { k: 'bought', l: 'Date bought', t: 'date', def: 'today' },
       { k: 'price', l: 'Price', t: 'money' },
@@ -25,7 +27,7 @@ export const MODS = {
     ],
     sort: (a, b) => a.name.localeCompare(b.name),
     filter: { label: 'Show', opts: [['all', 'All'], ['under', 'Under warranty'], ['expired', 'Out of warranty']], test: (r, v) => v === 'all' || status(r).key === v },
-    row: r => { const s = status(r); return { t: r.name, s: [r.brand, r.store].filter(Boolean).join(', '), pill: s.pill }; },
+    row: r => { const s = status(r); return { t: r.name, s: [r.brand, r.model, r.store].filter(Boolean).join(', '), pill: s.pill }; },
   },
   emergency: {
     title: 'Emergency numbers', one: 'number', blurb: 'Tap the phone icon to call',
@@ -101,7 +103,7 @@ async function list(key, M) {
     <a class="back" href="#/more" style="margin-top:-8px">${svg(ICON.back, 18, 2)} More</a>
     ${recs.length > 5 || Q[key] ? `<input type="search" id="q" placeholder="Search" value="${esc(Q[key] || '')}" autocomplete="off">` : ''}
     ${M.filter ? `<label class="f">${esc(M.filter.label)}<select id="flt">${M.filter.opts.map(([v, l]) => `<option value="${v}"${(FLT[key] || 'all') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
-    ${key === 'water' && recs.length ? summary(recs) : ''}
+    ${key === 'water' && recs.length ? '<div id="ws" style="display:flex;flex-direction:column;gap:14px"></div>' : ''}
     <div id="rl"></div>`;
   function draw(root) {
     const q = (Q[key] || '').trim().toLowerCase(), fv = FLT[key] || 'all';
@@ -125,14 +127,47 @@ async function list(key, M) {
   const $ = (s, r) => r.querySelector(s);
   return { html, bind(root) {
     draw(root);
+    if (key === 'water' && recs.length) drawWs(root, recs);
     const q = $('#q', root); if (q) q.addEventListener('input', () => { Q[key] = q.value; draw(root); });
     const f = $('#flt', root); if (f) f.addEventListener('change', () => { FLT[key] = f.value; draw(root); });
   } };
 }
-function summary(recs) {
-  const s = [...recs].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), l = s[0], p = s[1];
+let WMODE = 'used';
+function drawWs(root, recs) {
+  const box = root.querySelector('#ws'); if (!box) return;
+  box.innerHTML = summary(recs, WMODE);
+  box.querySelectorAll('[data-wm]').forEach(b => b.addEventListener('click', () => { WMODE = b.dataset.wm; drawWs(root, recs); }));
+}
+const num = v => String(Math.round(v * 10) / 10);
+function summary(recs, mode) {
+  const asc = [...recs].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id), l = asc[asc.length - 1], p = asc[asc.length - 2];
   const used = p ? Math.round((l.reading - p.reading) * 100) / 100 : null;
-  return `<div class="card"><span class="sub">Latest reading, ${fmt(l.date)}</span><span class="big">${H.esc(l.reading)}</span>${p ? `<span class="sub">Used ${used} in ${daysBetween(p.date, l.date)} days since ${fmt(p.date)}</span>` : ''}</div>`;
+  const items = [];
+  for (let i = 1; i < asc.length; i++) {
+    const d = daysBetween(asc[i - 1].date, asc[i].date), u = Math.round((asc[i].reading - asc[i - 1].reading) * 100) / 100;
+    items.push({ date: asc[i].date, used: u, perDay: d > 0 ? u / d : u });
+  }
+  const last = items.slice(-12);
+  const top = `<div class="card"><span class="sub">Latest reading, ${fmt(l.date)}</span><span class="big">${H.esc(l.reading)}</span>${p ? `<span class="sub">Used ${used} in ${daysBetween(p.date, l.date)} days since ${fmt(p.date)}</span>` : ''}</div>`;
+  if (!last.length) return top;
+  const day = mode === 'day', vals = last.map(x => Math.max(0, day ? x.perDay : x.used));
+  const W = 340, Ht = 190, pt = 20, pb = 38, n = last.length, slot = (W - 12) / n, bw = Math.min(slot * 0.7, 34), max = Math.max(...vals, 0.0001);
+  let bars = '', prevM = '';
+  last.forEach((x, i) => {
+    const h = (Ht - pt - pb) * (vals[i] / max), cx = 6 + slot * i + slot / 2, y = Ht - pb - h, [yy, mm, dd] = x.date.split('-'), mon = H.MON[mm - 1];
+    bars += `<rect x="${cx - bw / 2}" y="${y}" width="${bw}" height="${Math.max(h, 1)}" rx="3" fill="${i === n - 1 ? '#5FC9A0' : 'var(--green)'}"/>
+      <text x="${cx}" y="${y - 4}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--text)">${num(vals[i])}</text>
+      <text x="${cx}" y="${Ht - pb + 13}" text-anchor="middle" font-size="9" fill="var(--grey)">${+dd}</text>
+      <text x="${cx}" y="${Ht - pb + 25}" text-anchor="middle" font-size="9" fill="var(--grey)">${mon !== prevM ? mon : ''}</text>`;
+    prevM = mon;
+  });
+  const avg = last.reduce((s, x) => s + x.perDay, 0) / last.length;
+  const chip = (m, t) => `<button type="button" class="chip" data-wm="${m}" aria-pressed="${mode === m || (m === 'used' && !day) ? 'true' : 'false'}" style="min-height:36px;padding:0 14px">${t}</button>`;
+  return top + `<div class="card"><h2>Last ${last.length} reading${last.length === 1 ? '' : 's'}</h2>
+    <div class="chips">${chip('used', 'Used')}${chip('day', 'Per day')}</div>
+    <svg viewBox="0 0 ${W} ${Ht}" width="100%" role="img" aria-label="Water ${day ? 'used per day' : 'used'} for the last ${last.length} readings" style="display:block">
+      <line x1="6" y1="${Ht - pb}" x2="${W - 6}" y2="${Ht - pb}" stroke="var(--line)"/>${bars}</svg>
+    <span class="note">${day ? 'Average used per day' : 'Used between each reading and the one before it'}. Average over these readings: ${num(avg)} a day.</span></div>`;
 }
 
 /* ---------- form ---------- */
