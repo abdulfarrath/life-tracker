@@ -88,6 +88,67 @@ export const MODS = {
       return { t: r.window || r.room, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + r.blind), r.ctype && ('Curtains: ' + r.ctype)].filter(Boolean).join(', ') };
     },
   },
+  cars: {
+    title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence',
+    fields: [
+      { k: 'name', l: 'Car', t: 'text', req: 1, ph: 'e.g. Wife\'s Polo, Bakkie' },
+      { k: 'make', l: 'Make', t: 'combo', ph: 'Toyota, VW...' },
+      { k: 'model', l: 'Model', t: 'text' },
+      { k: 'year', l: 'Year', t: 'number', ph: '2018' },
+      { k: 'colour', l: 'Colour', t: 'text' },
+      { k: 'reg', l: 'Registration number', t: 'text' },
+      { k: 'vin', l: 'VIN number', t: 'text' },
+      { k: 'engine', l: 'Engine number', t: 'text' },
+      { k: 'licence', l: 'Licence disc expires', t: 'date' },
+      { k: 'insurance', l: 'Insurance (company and policy number)', t: 'text' },
+      { k: 'disc', l: 'Photo of licence disc or papers', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => {
+      let pill; if (r.licence) { const d = daysBetween(H.today(), r.licence); pill = d < 0 ? { label: 'Licence expired', cls: 'red' } : d <= 30 ? { label: 'Licence in ' + d + ' day' + (d === 1 ? '' : 's'), cls: 'amber' } : { label: 'Licence ' + fmt(r.licence), cls: 'green' }; }
+      return { t: r.name, s: [[r.make, r.model, r.year].filter(Boolean).join(' '), r.reg].filter(Boolean).join(', '), pill };
+    },
+  },
+  carservices: {
+    title: 'Car services and repairs', one: 'service', blurb: 'What was done, parts replaced, price and date',
+    fields: [
+      { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
+      { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
+      { k: 'odo', l: 'Odometer (km)', t: 'number' },
+      { k: 'type', l: 'What was done', t: 'combo', sug: ['Service', 'Repair', 'Tyres', 'Brakes', 'Battery', 'Oil change', 'Licence renewal', 'Inspection', 'Wheel alignment', 'Other'] },
+      { k: 'workshop', l: 'Workshop', t: 'combo' },
+      { k: 'parts', l: 'Parts replaced', t: 'long', ph: 'One per line, e.g. Oil filter, Air filter, Front brake pads' },
+      { k: 'price', l: 'Total price', t: 'money' },
+      { k: 'next', l: 'Next service due (date)', t: 'date' },
+      { k: 'nextkm', l: 'Next service due (km)', t: 'number' },
+      { k: 'invoice', l: 'Invoice', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.car,
+    sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
+    row: r => {
+      const n = (r.parts || '').split(/[\n;,]/).filter(x => x.trim()).length;
+      return { t: `${fmt(r.date)}${r.type ? ': ' + r.type : ''}`, s: [r.workshop, r.odo !== '' && r.odo != null ? r.odo + ' km' : '', n ? n + ' part' + (n === 1 ? '' : 's') + ' replaced' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' };
+    },
+  },
+  carparts: {
+    title: 'Car parts', one: 'part', blurb: 'Parts fitted: brand, part number, when and price',
+    fields: [
+      { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
+      { k: 'part', l: 'Part', t: 'combo', req: 1, sug: ['Tyres', 'Battery', 'Oil filter', 'Air filter', 'Fuel filter', 'Cabin filter', 'Spark plugs', 'Brake pads', 'Brake discs', 'Wiper blades', 'Shocks', 'Timing belt', 'Globes'] },
+      { k: 'brand', l: 'Brand and part number', t: 'text' },
+      { k: 'date', l: 'Date fitted', t: 'date', def: 'today' },
+      { k: 'odo', l: 'Odometer (km)', t: 'number' },
+      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'price', l: 'Price', t: 'money' },
+      { k: 'months', l: 'Warranty (months)', t: 'number' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.car,
+    sort: (a, b) => a.part.localeCompare(b.part) || (b.date || '').localeCompare(a.date || ''),
+    row: r => ({ t: r.part, s: [r.brand, r.date && fmt(r.date), r.odo !== '' && r.odo != null ? r.odo + ' km' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+  },
   computers: {
     title: 'Computers', one: 'component', blurb: 'Each computer and its components',
     fields: [
@@ -228,12 +289,13 @@ async function form(key, M, arg) {
   const v = editing ? { ...editing } : {};
   if (!editing) M.fields.forEach(f => { if (f.def) v[f.k] = f.def === 'today' ? H.today() : f.def; });
   const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
-  const pend = {}, files = {};
+  const pend = {}, files = {}, ext = {};
+  for (const f of M.fields) if (f.src) { const [m, k] = f.src.split(':'); ext[f.k] = [...new Set((await all(m)).map(r => r[k]).filter(Boolean))]; if (!editing && ext[f.k].length === 1 && !v[f.k]) v[f.k] = ext[f.k][0]; }
   for (const f of M.fields) if (f.t === 'file' && v[f.k]) files[f.k] = await db.get('receipts', v[f.k]);
   const urls = [];
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const html = '<div id="form" style="display:flex;flex-direction:column;gap:14px"></div>';
-  const sugg = f => [...new Set([...others.map(r => r[f.k]).filter(Boolean), ...(f.sug || [])])].sort((a, b) => a.localeCompare(b));
+  const sugg = f => [...new Set([...(ext[f.k] || []), ...others.map(r => r[f.k]).filter(Boolean), ...(f.sug || [])])].sort((a, b) => a.localeCompare(b));
   function field(f) {
     const id = 'f_' + f.k, val = v[f.k] ?? '';
     const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;

@@ -313,7 +313,7 @@ async function Spend(arg) {
 async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
-  const later = ['Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide', 'Cars'];
+  const later = ['Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide'];
   const cnt = await rec.counts(), gcount = await gr.counts();
   return { html: `
     <h1>More</h1>

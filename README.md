@@ -26,7 +26,11 @@ Bottom bar: Home, Spend, Food (coming), Games (coming), More.
 - **Windows**: window sizes per room (mm), blind type, colour or brand, and curtain type. The window name is only needed when a room has more than one window.
 - **Computers**: one row per component, grouped by computer.
 
-Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide, Cars.
+- **Cars**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired).
+- **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, parts replaced (one per line), total price, next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
+- **Car parts**: parts fitted per car (tyres, battery, filters...) with brand and part number, date fitted, odometer, where it was bought, price and warranty months.
+
+Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide.
 
 **More > Fingerprint and PIN lock**
 Set a 4 to 6 digit PIN, then optionally add your fingerprint. The app locks when it opens and after a minute away. The lock keeps people out of the screen. It does not encrypt the stored data.
@@ -45,6 +49,9 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Grades | Life-Tracker-grades-template.xlsx |
 | DB board | Life-Tracker-dbboard-template.xlsx |
 | Windows | Life-Tracker-windows-template.xlsx |
+| Cars | Life-Tracker-cars-template.xlsx |
+| Car services and repairs | Life-Tracker-carservices-template.xlsx |
+| Car parts | Life-Tracker-carparts-template.xlsx |
 | Computers | Life-Tracker-computers-template.xlsx |
 | Emergency numbers | Life-Tracker-emergency-template.xlsx |
 | Software | Life-Tracker-software-template.xlsx |
@@ -65,15 +72,15 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v25`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v26`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v26`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v27`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
 ## The files
 - `index.html`: the page shell.
 - `app.js`: the router, Home, Spend, Expenses, More, Backup, lock screen, budget month, categories and the Import screen.
-- `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, computers). Each is a short definition near the top, so adding a field is a one-line change.
+- `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, cars, computers). Each is a short definition near the top, so adding a field is a one-line change.
 - `grades.js`: grades, terms, subjects, components, dates and reports.
 - `importer.js`: reads .xlsx and .csv files and understands dates, amounts and column names.
 - `period.js`: budget months that follow your pay day.
