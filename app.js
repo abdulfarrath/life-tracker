@@ -331,7 +331,7 @@ async function More() {
     <div class="col" style="gap:8px"><h2>Coming in later rounds</h2><div class="list">${later.map(l => `<div class="item" style="min-height:48px"><span style="color:var(--grey);font-size:14px">${l}</span></div>`).join('')}</div></div>
     <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
-    if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort().pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
+    if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort((p, q) => parseInt(p.slice(4)) - parseInt(q.slice(4))).pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
     $('#sb', root).addEventListener('click', async () => {
       const v = parseFloat(String($('#budget', root).value).replace(/\s/g, '').replace(',', '.'));
       if (!(v > 0)) return toast('Enter a number');

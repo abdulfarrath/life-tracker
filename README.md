@@ -23,7 +23,7 @@ Bottom bar: Home, Spend, Food (coming), Games (coming), More.
 - **Software**: licence keys (hidden until you tap Show, with a Copy button).
 - **Water readings**: meter readings, usage between readings, and a graph of the last 12 (Used or Per day).
 - **DB board**: breakers per board, with number, what it is for, rating, type and room.
-- **Windows and blinds**: window sizes per room (mm), blind type and size, colour or brand, curtain type and size. The window name is only needed when a room has more than one window.
+- **Windows**: window sizes per room (mm), blind type, colour or brand, and curtain type. The window name is only needed when a room has more than one window.
 - **Computers**: one row per component, grouped by computer.
 
 Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide, Cars.
@@ -44,7 +44,7 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Appliances | Life-Tracker-appliances-template.xlsx |
 | Grades | Life-Tracker-grades-template.xlsx |
 | DB board | Life-Tracker-dbboard-template.xlsx |
-| Windows and blinds | Life-Tracker-windows-template.xlsx |
+| Windows | Life-Tracker-windows-template.xlsx |
 | Computers | Life-Tracker-computers-template.xlsx |
 | Emergency numbers | Life-Tracker-emergency-template.xlsx |
 | Software | Life-Tracker-software-template.xlsx |
@@ -65,8 +65,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v24`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v25`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v25`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v26`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

@@ -70,27 +70,22 @@ export const MODS = {
     row: r => ({ t: `${r.number}. ${r.purpose}`, s: [r.amps !== '' && r.amps != null ? r.amps + ' A' : '', r.type, r.area].filter(Boolean).join(', ') }),
   },
   windows: {
-    title: 'Windows and blinds', one: 'window', blurb: 'Sizes per room, blinds and curtains',
+    title: 'Windows', one: 'window', blurb: 'Window sizes, blinds and curtains per room',
     fields: [
       { k: 'room', l: 'Room', t: 'combo', req: 1, ph: 'Lounge, Main bedroom...' },
       { k: 'window', l: 'Window name', t: 'text', ph: 'Only if the room has more than one window' },
       { k: 'ww', l: 'Window width (mm)', t: 'number' },
       { k: 'wh', l: 'Window height (mm)', t: 'number' },
       { k: 'blind', l: 'Blind type', t: 'combo', sug: ['Roller', 'Venetian', 'Vertical', 'Wooden', 'Zebra', 'Blockout'] },
-      { k: 'bw', l: 'Blind width (mm)', t: 'number' },
-      { k: 'bh', l: 'Blind height (mm)', t: 'number' },
       { k: 'bnote', l: 'Blind colour or brand', t: 'text' },
       { k: 'ctype', l: 'Curtain type', t: 'combo', sug: ['Eyelet', 'Pencil pleat', 'Pinch pleat', 'Tab top', 'Sheer', 'Blockout', 'Taped'] },
-      { k: 'cw', l: 'Curtain width (mm)', t: 'number' },
-      { k: 'ch', l: 'Curtain height (mm)', t: 'number' },
-      { k: 'curtains', l: 'Old curtain notes', t: 'long', legacy: 1 },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     group: r => r.room,
     sort: (a, b) => (a.window || '').localeCompare(b.window || ''),
     row: r => {
       const dim = (w, h) => (w !== '' && w != null && h !== '' && h != null ? `${w} x ${h} mm` : '');
-      return { t: r.window || r.room, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + [r.blind, dim(r.bw, r.bh)].filter(Boolean).join(' ')), (r.ctype || r.cw || r.curtains) && ('Curtains: ' + [r.ctype, dim(r.cw, r.ch)].filter(Boolean).join(' '))].filter(Boolean).join(', ') };
+      return { t: r.window || r.room, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + r.blind), r.ctype && ('Curtains: ' + r.ctype)].filter(Boolean).join(', ') };
     },
   },
   computers: {
