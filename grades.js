@@ -244,7 +244,7 @@ async function termView(id) {
     <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fmT(tavg, S)}</span></div>
     ${cats.length ? `<label class="f">Show marks for<select id="cf"><option value="all">All assessments</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)} only</option>`).join('')}</select></label>` : ''}
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>
-      ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} component${r.as.length === 1 ? '' : 's'} or assessment${r.as.length === 1 ? '' : 's'}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${fm(r.v, S)}</span>` : ''}</a>`).join('')}</div>`
+      ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} component${r.as.length === 1 ? '' : 's'} or assessment${r.as.length === 1 ? '' : 's'}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${fmT(r.v, S)}</span>` : ''}</a>`).join('')}</div>`
         : `<div class="list"><div class="empty">No subjects yet.</div></div>${prev ? `<button class="btn ghost" id="copy">Copy subjects from ${esc(termName(prev))}</button>` : ''}`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Teacher comments</h2><a class="link" href="#/grades/termedit/${id}">${t.notes ? 'Edit' : '+ Add'}</a></div>
       ${t.notes ? `<div class="card"><span style="white-space:pre-wrap;font-size:15px;line-height:1.5">${esc(t.notes)}</span></div>` : '<div class="list"><div class="empty">No comments added yet.</div></div>'}</div>
@@ -307,8 +307,8 @@ async function subjView(id) {
   const html = `
     <div class="col"><a class="back" href="#/grades/term/${t.id}">${svg(ICON.back, 18, 2)} ${esc(termName(t))}</a>
       <div class="head"><div class="col"><span class="sub">${gl(t.grade)}</span><h1>${esc(s.name)}</h1></div><a class="fab" href="#/grades/anew/${id}" aria-label="Add assessment">${svg(ICON.plus, 22, 2)}</a></div></div>
-    <div class="card">${CF === 'all' && hasRep ? `<span class="sub">Mark on the term report</span><span class="big">${fm(+s.reported / S * 100, S)}</span>${v != null ? `<span class="sub">Average of the items below: ${fm(v, S)}</span>` : ''}`
-      : `<span class="sub">${CF === 'all' ? 'Average of the items below' : esc(CF) + ' average'}</span><span class="big">${fm(v, S)}</span>`}
+    <div class="card">${CF === 'all' && hasRep ? `<span class="sub">Mark on the term report</span><span class="big">${fm(+s.reported / S * 100, S)}</span>${v != null ? `<span class="sub">Average of the items below: ${fmT(v, S)}</span>` : ''}`
+      : `<span class="sub">${CF === 'all' ? 'Average of the items below' : esc(CF) + ' average'}</span><span class="big">${fmT(v, S)}</span>`}
       ${byCat.length > 1 && CF === 'all' ? `<div style="display:flex;flex-direction:column;gap:7px;margin-top:6px">${byCat.map(x => `<div class="bar"><span>${esc(x.c)}</span><div class="tr"><i style="width:${Math.min(100, x.v || 0)}%"></i></div><b>${fm(x.v, S)}</b></div>`).join('')}</div>` : ''}</div>
     ${cats.length ? `<label class="f">Category<select id="cf"><option value="all">All categories</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
     <div class="card"><h2>Quick add</h2><span class="note">A part of the subject (like Phonics) and its mark out of ${S}. For tests with a date, use the + button.</span>

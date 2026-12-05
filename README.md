@@ -17,7 +17,7 @@ Bottom bar: Home, Spend, Food (coming), Games (coming), More.
 - Home shows the budget month's spend, what is left and the days to go.
 
 **More > Your sections**
-- **Grades**: children, then school terms. Each term has a grade (RR, R, 1 to 12), start and end dates, class teachers (one per line), teacher comments, days absent, and "marks are given as" (a percentage, a level out of 7 or a level out of 5). Each term has subjects, and each subject has components (like Phonics) or assessments (tests, exams with dates and categories). The mark on the term report is the main subject mark, and the average of the components is shown beside it. The term average is rounded up (5.4 becomes 6). A category filter shows marks for one category only. Important dates per term (tests, camps, absences with the reason) show "In N days" when close. One report photo or PDF is kept per grade and year, because the latest report shows all the terms. Add it from any term's Report section.
+- **Grades**: children, then school terms. Each term has a grade (RR, R, 1 to 12), start and end dates, class teachers (one per line), teacher comments, days absent, and "marks are given as" (a percentage, a level out of 7 or a level out of 5). Each term has subjects, and each subject has components (like Phonics) or assessments (tests, exams with dates and categories). The mark on the term report is the main subject mark, and the average of the components is shown beside it. Term and subject averages are rounded up (5.4 becomes 6). A category filter shows marks for one category only. Important dates per term (tests, camps, absences with the reason) show "In N days" when close. One report photo or PDF is kept per grade and year, because the latest report shows all the terms. Add it from any term's Report section.
 - **Appliances**: item, brand, model, serial number, store, date bought, price, warranty months, payment receipt and manual (photo or PDF). The list shows whether each is still under warranty.
 - **Emergency numbers**: grouped, with a call button.
 - **Software**: licence keys (hidden until you tap Show, with a Copy button).
@@ -65,8 +65,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v22`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v23`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v23`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v24`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
