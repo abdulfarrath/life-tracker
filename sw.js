@@ -1,7 +1,7 @@
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'lt-v31';
+const VERSION = 'lt-v32';
 const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js', './importer.js', './records.js', './grades.js', './minecraft.js', './Life-Tracker-expenses-template.xlsx', './Life-Tracker-water-template.xlsx', './Life-Tracker-appliances-template.xlsx', './Life-Tracker-grades-template.xlsx', ...['emergency', 'software', 'dbboard', 'windows', 'computers', 'cars', 'carservices', 'carparts', 'recipes', 'takeaways', 'tanks', 'tankwater', 'tankmaint', 'fish', 'games', 'collectables', 'mcbuilds'].map(k => `./Life-Tracker-${k}-template.xlsx`),
-  './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+  './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-mono-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

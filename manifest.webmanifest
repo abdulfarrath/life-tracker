@@ -1,7 +1,7 @@
 {
   "name": "Life Tracker",
-  "short_name": "Tracker",
-  "description": "Spending and more, kept on your phone.",
+  "short_name": "Life Tracker",
+  "description": "Spending, school, cars, home and more, kept on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +9,16 @@
   "background_color": "#121816",
   "theme_color": "#121816",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-mono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
   ],
   "shortcuts": [
-    { "name": "Add expense", "short_name": "+ Expense", "url": "./#/spend", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Add expense", "short_name": "Expense", "url": "./#/spend", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Water reading", "short_name": "Water", "url": "./#/m/water/new", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Grades", "short_name": "Grades", "url": "./#/grades", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Emergency numbers", "short_name": "Emergency", "url": "./#/m/emergency", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

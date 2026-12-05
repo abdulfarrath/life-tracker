@@ -92,6 +92,8 @@ async function Home() {
   const top = sumBy(month, 'category')[0];
   const last = await db.getSetting('lastBackup', null);
   const stale = all.length && (!last || Date.now() - last > 14 * 864e5);
+  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts();
+  const tile = (href, t, n) => `<a class="tile" href="${href}"><span class="t">${t}</span><span class="s">${n ? n + ' saved' : 'Nothing yet'}</span></a>`;
   return { html: `
     <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
     <div class="card">
@@ -104,7 +106,11 @@ async function Home() {
       <div class="row between"><span class="big" style="font-size:22px">${top ? money(top[1]) : '-'}</span><span class="sub">${top ? esc(top[0]) + ', ' + Math.round(top[1] / spent * 100) + '%' : 'Nothing yet'}</span></div></div>
     ${stale ? `<a href="#/backup" class="warn" style="text-decoration:none">${last ? 'Your last backup is over 2 weeks old.' : 'You have not backed up yet.'} Tap to back up.</a>` : ''}
     <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
-    <div class="col"><h2>Latest</h2></div>
+    ${att.length ? `<div class="col" style="gap:8px"><h2>Needs attention</h2><div class="list">${att.slice(0, 6).map(x => `<a class="item" href="${x.href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.s)}</span></span><span class="pill ${x.pill[1]}">${esc(x.pill[0])}</span></a>`).join('')}</div></div>` : ''}
+    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="tiles">
+      ${tile('#/grades', 'Grades', gcount)}${tile('#/hub/cars', 'Cars', (cnt.cars || 0))}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/appliances', 'Appliances', cnt.appliances)}${tile('#/m/water', 'Water readings', cnt.water)}${tile('#/m/emergency', 'Emergency numbers', cnt.emergency)}
+    </div></div>
+    <div class="col"><h2>Latest expenses</h2></div>
     ${rows(all.slice(0, 3)) }` };
 }
 function rows(list) {
@@ -315,19 +321,31 @@ async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
   const cnt = await rec.counts(), gcount = await gr.counts();
+  const sum = ks => ks.reduce((n, k) => n + (cnt[k] || 0), 0);
+  const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'], cars: ['Cars', 'Licence, services, invoices and parts'] };
+  const secs = [
+    { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
+    ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
+    ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
+  ].sort((p, q) => p.t.localeCompare(q.t));
+  const link = (href, t, s, right) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}</span></span>${right || svg(ICON.chev, 20, 2)}</a>`;
   return { html: `
     <h1>More</h1>
-    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="list"><a class="item" href="#/grades"><span class="col"><span class="t">Grades</span><span class="s">Terms, subjects and what made up each mark${gcount ? ', ' + gcount + ' child' + (gcount === 1 ? '' : 'ren') : ''}</span></span>${svg(ICON.chev, 20, 2)}</a><a class="item" href="#/hub/aquariums"><span class="col"><span class="t">Aquariums</span><span class="s">Tanks, water tests, maintenance, fish and plants${(cnt.tanks || 0) + (cnt.tankwater || 0) + (cnt.tankmaint || 0) + (cnt.fish || 0) ? ', ' + ((cnt.tanks || 0) + (cnt.tankwater || 0) + (cnt.tankmaint || 0) + (cnt.fish || 0)) + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>${Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>
-    <div class="col" style="gap:8px"><h2>App</h2></div>
-    <div class="list">
-      <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
-      <a class="item" href="#/import"><span class="col"><span class="t">Import from Excel or CSV</span><span class="s">Bring in your Notion expense history</span></span>${svg(ICON.chev, 20, 2)}</a>
-      <a class="item" href="#/period"><span class="col"><span class="t">Budget month</span><span class="s">${rangeLabel(curP())}</span></span>${svg(ICON.chev, 20, 2)}</a>
-      <a class="item" href="#/categories"><span class="col"><span class="t">Categories</span><span class="s">Add, rename or remove spending categories</span></span>${svg(ICON.chev, 20, 2)}</a>
-      <a class="item" href="#/lock"><span class="col"><span class="t">Fingerprint and PIN lock</span><span class="s">Keep the app private</span></span><span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></a>
-    </div>
-    <div class="card"><h2>Monthly budget</h2>
-      <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
+    <div class="col" style="gap:8px"><h2>Spending</h2>
+      <div class="card"><span class="sub">Monthly budget</span>
+        <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
+      <div class="list">
+        ${link('#/period', 'Budget month', rangeLabel(curP()))}
+        ${link('#/categories', 'Categories', 'Add, rename or remove spending categories')}
+      </div></div>
+    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Food and Games are on the bottom bar.</span>
+      <div class="list">${secs.map(x => link(x.href, esc(x.t), esc(x.s) + (x.n ? ', ' + x.n + (x.u ? ' ' + x.u : ' saved') : ''))).join('')}</div></div>
+    <div class="col" style="gap:8px"><h2>Data and privacy</h2>
+      <div class="list">
+        ${link('#/import', 'Import from Excel or CSV', 'Fill in a template to bring in expenses or any section')}
+        ${link('#/backup', 'Backup and restore', 'Save a copy to Google Drive or your phone')}
+        ${link('#/lock', 'Fingerprint and PIN lock', 'Keep the app private', `<span class="pill ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span>`)}
+      </div></div>
     <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
     if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort((p, q) => parseInt(p.slice(4)) - parseInt(q.slice(4))).pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
@@ -345,7 +363,7 @@ async function Food() {
 }
 async function Hub(name) {
   const cnt = await rec.counts();
-  const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums' }[name] || name;
+  const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars' }[name] || name;
   return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
 }
 async function Games() {

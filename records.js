@@ -11,7 +11,7 @@ const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a
 
 export const MODS = {
   appliances: {
-    title: 'Appliances', one: 'appliance', blurb: 'Is it still under warranty?',
+    title: 'Appliances', one: 'appliance', blurb: 'Warranty, model and serial numbers',
     fields: [
       { k: 'name', l: 'Item', t: 'text', req: 1, ph: 'Fridge, washing machine...' },
       { k: 'brand', l: 'Brand', t: 'text' },
@@ -42,7 +42,7 @@ export const MODS = {
     row: r => ({ t: r.name, s: r.number + (r.notes ? ', ' + r.notes.split('\n')[0] : ''), call: r.number }),
   },
   software: {
-    title: 'Software', one: 'software', blurb: 'Programs you own and their keys',
+    title: 'Software', one: 'software', blurb: 'Programs and licence keys',
     fields: [
       { k: 'name', l: 'Software', t: 'text', req: 1 },
       { k: 'key', l: 'Licence key', t: 'secret' },
@@ -70,7 +70,7 @@ export const MODS = {
     row: r => ({ t: `${r.number}. ${r.purpose}`, s: [r.amps !== '' && r.amps != null ? r.amps + ' A' : '', r.type, r.area].filter(Boolean).join(', ') }),
   },
   windows: {
-    title: 'Windows', one: 'window', blurb: 'Window sizes, blinds and curtains per room',
+    title: 'Windows', one: 'window', blurb: 'Sizes, blinds and curtains',
     fields: [
       { k: 'room', l: 'Room', t: 'combo', req: 1, ph: 'Lounge, Main bedroom...' },
       { k: 'window', l: 'Window name', t: 'text', ph: 'Only if the room has more than one window' },
@@ -89,7 +89,7 @@ export const MODS = {
     },
   },
   recipes: {
-    title: 'Recipes', one: 'recipe', blurb: 'Ingredients and method', back: ['#/food', 'Food'],
+    title: 'Recipes', one: 'recipe', blurb: 'Ingredients and method', back: ['#/food', 'Food'], hub: 'food',
     fields: [
       { k: 'name', l: 'Recipe', t: 'text', req: 1, ph: 'e.g. Chicken curry' },
       { k: 'cat', l: 'Type', t: 'combo', sug: ['Breakfast', 'Main', 'Side', 'Salad', 'Soup', 'Baking', 'Dessert', 'Snack', 'Drink', 'Sauce'] },
@@ -107,7 +107,7 @@ export const MODS = {
     row: r => ({ t: r.name, s: [r.servings !== '' && r.servings != null ? 'Serves ' + r.servings : '', r.time].filter(Boolean).join(', '), pill: r.fav === 'Yes' ? { label: 'Favourite', cls: 'green' } : undefined }),
   },
   takeaways: {
-    title: 'Takeaways', one: 'takeaway', blurb: 'Numbers, what we order and menus', back: ['#/food', 'Food'],
+    title: 'Takeaways', one: 'takeaway', blurb: 'Numbers, what we order and menus', back: ['#/food', 'Food'], hub: 'food',
     fields: [
       { k: 'name', l: 'Place', t: 'text', req: 1, ph: 'e.g. Nando\'s' },
       { k: 'phone', l: 'Phone number', t: 'tel' },
@@ -248,7 +248,7 @@ export const MODS = {
     row: r => { const has = v => v !== '' && v != null; return { t: r.name, s: [r.kind, r.dim !== 'Overworld' && r.dim, (has(r.x) || has(r.y) || has(r.z)) && `X ${r.x} Y ${r.y} Z ${r.z}`].filter(Boolean).join(', ') }; },
   },
   cars: {
-    title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence',
+    title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence', back: ['#/hub/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'name', l: 'Car', t: 'text', req: 1, ph: 'e.g. Wife\'s Polo, Bakkie' },
       { k: 'make', l: 'Make', t: 'combo', ph: 'Toyota, VW...' },
@@ -270,7 +270,7 @@ export const MODS = {
     },
   },
   carservices: {
-    title: 'Car services and repairs', one: 'service', blurb: 'What was done, parts replaced, price and date',
+    title: 'Car services and repairs', one: 'service', blurb: 'What was done, parts replaced, price and date', back: ['#/hub/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
       { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
@@ -297,7 +297,7 @@ export const MODS = {
     },
   },
   carparts: {
-    title: 'Car parts', one: 'part', blurb: 'Parts fitted: brand, part number, when and price',
+    title: 'Car parts', one: 'part', blurb: 'Parts fitted: brand, part number, when and price', back: ['#/hub/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
       { k: 'part', l: 'Part', t: 'combo', req: 1, sug: ['Tyres', 'Battery', 'Oil filter', 'Air filter', 'Fuel filter', 'Cabin filter', 'Spark plugs', 'Brake pads', 'Brake discs', 'Wiper blades', 'Shocks', 'Timing belt', 'Globes'] },
@@ -314,7 +314,7 @@ export const MODS = {
     row: r => ({ t: r.part, s: [r.brand, r.date && fmt(r.date), r.odo !== '' && r.odo != null ? r.odo + ' km' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
   },
   computers: {
-    title: 'Computers', one: 'component', blurb: 'Each computer and its components',
+    title: 'Computers', one: 'component', blurb: 'Components of each computer',
     fields: [
       { k: 'computer', l: 'Computer', t: 'combo', req: 1, ph: 'Gaming PC, Laptop...' },
       { k: 'part', l: 'Component', t: 'combo', req: 1, sug: ['CPU', 'Motherboard', 'RAM', 'GPU', 'Storage', 'Power supply', 'Case', 'Cooler', 'Monitor', 'Operating system'] },
@@ -330,7 +330,7 @@ export const MODS = {
     row: r => ({ t: `${r.part}: ${r.model}`, s: r.spec || '' }),
   },
   water: {
-    title: 'Water readings', one: 'reading', blurb: 'Meter readings and what you used',
+    title: 'Water readings', one: 'reading', blurb: 'Meter readings and usage',
     fields: [
       { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
       { k: 'reading', l: 'Meter reading', t: 'number', req: 1, ph: 'e.g. 1234.5' },
@@ -357,6 +357,36 @@ function status(r) {
 const Q = {}, FLT = {};
 const all = key => db.getAll('records').then(l => l.filter(r => r.mod === key));
 const PHONE = '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>';
+
+// Things that need attention soon, for the Home screen.
+export async function attention() {
+  const l = await db.getAll('records'), t = H.today(), out = [];
+  const by = m => l.filter(r => r.mod === m);
+  const when = (d, soon) => d < 0 ? ['Overdue', 'red'] : d === 0 ? ['Today', 'amber'] : d <= soon ? ['In ' + d + ' day' + (d === 1 ? '' : 's'), 'amber'] : null;
+  for (const c of by('cars')) if (c.licence) {
+    const d = daysBetween(t, c.licence), p = d < 0 ? ['Expired', 'red'] : when(d, 30);
+    if (p) out.push({ d, t: c.name + ': licence disc', s: 'Expires ' + fmt(c.licence), pill: p, href: '#/m/cars/' + c.id });
+  }
+  const last = {};
+  for (const r of by('carservices')) if (r.next && (!last[r.car] || r.date > last[r.car].date || (r.date === last[r.car].date && r.id > last[r.car].id))) last[r.car] = r;
+  for (const r of Object.values(last)) { const d = daysBetween(t, r.next), p = when(d, 30); if (p) out.push({ d, t: r.car + ': service due', s: fmt(r.next) + (r.nextkm ? ' or at ' + r.nextkm + ' km' : ''), pill: p, href: '#/m/carservices/' + r.id }); }
+  const lm = {};
+  for (const r of by('tankmaint')) if (r.next) { const k = r.tank + '|' + r.task; if (!lm[k] || r.date > lm[k].date || (r.date === lm[k].date && r.id > lm[k].id)) lm[k] = r; }
+  for (const r of Object.values(lm)) { const d = daysBetween(t, r.next), p = when(d, 3); if (p) out.push({ d, t: r.tank + ': ' + r.task.toLowerCase(), s: 'Due ' + fmt(r.next), pill: p, href: '#/m/tankmaint/' + r.id }); }
+  for (const a of by('appliances')) if (a.bought && +a.months > 0) {
+    const e = addMonths(a.bought, +a.months), d = daysBetween(t, e);
+    if (d >= 0 && d <= 60) out.push({ d, t: a.name + ': warranty ends', s: fmt(e), pill: ['In ' + d + ' day' + (d === 1 ? '' : 's'), 'amber'], href: '#/m/appliances/' + a.id });
+  }
+  const terms = by('term'), kids = by('kid');
+  for (const x of by('tdate')) {
+    const d = daysBetween(t, x.date); if (d < 0 || d > 14) continue;
+    const tm = terms.find(q => q.id === x.term), kid = tm && kids.find(q => q.id === tm.kid);
+    out.push({ d, t: x.text, s: [kid && kid.name, fmt(x.date)].filter(Boolean).join(', '), pill: d === 0 ? ['Today', 'amber'] : ['In ' + d + ' day' + (d === 1 ? '' : 's'), 'green'], href: '#/grades/term/' + x.term });
+  }
+  const w = by('water').sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (w) { const d = daysBetween(w.date, t); if (d >= 28) out.push({ d: -d, t: 'Time for a water reading', s: 'Last one was ' + fmt(w.date), pill: [d + ' days ago', 'amber'], href: '#/m/water/new' }); }
+  return out.sort((a, b) => a.d - b.d);
+}
 
 export async function counts() {
   const l = await db.getAll('records'), c = {};
