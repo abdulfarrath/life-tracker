@@ -10,7 +10,7 @@ Bottom bar: Home, Spend, Food, Games, More.
 
 **Home**
 - This month's spending against your budget, the top category and an Add expense button.
-- **Needs attention** (only when something is due): a car licence disc expiring within 30 days, a car service due within 30 days, a tank job due within 3 days or overdue, an appliance warranty ending within 60 days, a school important date in the next 14 days, and a reminder when the last water reading is 4 weeks old or more. Tap an item to open it.
+- **Needs attention** (only when something is due): a car licence disc expiring within 30 days, a car service due within 30 days, a tank job due within 3 days or overdue, a school important date in the next 14 days, and a reminder when the last water reading is 4 weeks old or more. Tap an item to open it.
 - Shortcut tiles to Grades, Cars, Aquariums, Appliances, Water readings and Emergency numbers.
 - The latest expenses, and a reminder when your last backup is over 2 weeks old.
 
@@ -98,7 +98,7 @@ Grades template: the Grades sheet has one row per subject component with a colum
 2. Choose Add file, then Upload files. Drag in **everything inside this folder** (not the folder itself), so `index.html` sits at the top level. Click Commit changes.
 3. Settings, then Pages. Source: Deploy from a branch. Branch: `main`, folder `/ (root)`. Save.
 4. After a minute or two your address is `https://YOURNAME.github.io/life-tracker/`.
-5. Open it in Chrome on your phone, then use the menu to Add to Home screen (or Install app). The app icon is a green tile grid. Press and hold the icon on your home screen for shortcuts to Add expense, Water reading, Grades and Emergency numbers. On Android 13 or newer you can also use themed icons. If you installed an older version, remove the old icon and install again to get the new one.
+5. Open it in Chrome on your phone, then use the menu to Add to Home screen (or Install app). The app icon is a green tile grid (the `app-icon-*.png` files sit next to `index.html`, not in a folder). Press and hold the icon on your home screen for shortcuts to Add expense, Water reading, Grades and Emergency numbers. On Android 13 or newer you can also use themed icons. If you installed an older version, remove the old icon and install again to get the new one.
 
 Another option: drag the folder onto https://app.netlify.com/drop for an instant address.
 
@@ -107,8 +107,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v32`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v33`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v33`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v34`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
@@ -123,5 +123,6 @@ Never use "Clear data" for the site in Chrome: that deletes your saved data. Bac
 - `db.js`: storage on the phone (IndexedDB) and backup/restore.
 - `lock.js`: PIN and fingerprint.
 - `styles.css`: the dark theme.
-- `sw.js`: lets the app open offline and update itself. `manifest.webmanifest` and `icons/`: the installable app details (name, icon and the long-press shortcuts).
+- `app-icon-192.png`, `app-icon-512.png`, `app-icon-mono-512.png`, `app-apple-touch-icon.png`: the app icon.
+- `sw.js`: lets the app open offline and update itself. `manifest.webmanifest`: the installable app details (name, icon and the long-press shortcuts).
 - `Life-Tracker-*-template.xlsx`: the import templates.

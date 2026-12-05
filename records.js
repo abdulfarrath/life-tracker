@@ -373,10 +373,6 @@ export async function attention() {
   const lm = {};
   for (const r of by('tankmaint')) if (r.next) { const k = r.tank + '|' + r.task; if (!lm[k] || r.date > lm[k].date || (r.date === lm[k].date && r.id > lm[k].id)) lm[k] = r; }
   for (const r of Object.values(lm)) { const d = daysBetween(t, r.next), p = when(d, 3); if (p) out.push({ d, t: r.tank + ': ' + r.task.toLowerCase(), s: 'Due ' + fmt(r.next), pill: p, href: '#/m/tankmaint/' + r.id }); }
-  for (const a of by('appliances')) if (a.bought && +a.months > 0) {
-    const e = addMonths(a.bought, +a.months), d = daysBetween(t, e);
-    if (d >= 0 && d <= 60) out.push({ d, t: a.name + ': warranty ends', s: fmt(e), pill: ['In ' + d + ' day' + (d === 1 ? '' : 's'), 'amber'], href: '#/m/appliances/' + a.id });
-  }
   const terms = by('term'), kids = by('kid');
   for (const x of by('tdate')) {
     const d = daysBetween(t, x.date); if (d < 0 || d > 14) continue;

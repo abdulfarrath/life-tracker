@@ -5,6 +5,7 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
+const BUILD = 33;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
@@ -348,7 +349,8 @@ async function More() {
       </div></div>
     <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
-    if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort((p, q) => parseInt(p.slice(4)) - parseInt(q.slice(4))).pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
+    $('#ver', root).textContent = 'App version ' + BUILD + '. Your data is stored only on this phone.';
+    fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => { const m = t.match(/lt-v(\d+)/); if (m && +m[1] > BUILD && $('#ver', root)) $('#ver', root).innerHTML += ' <b style="color:#E8B04A">Version ' + m[1] + ' is on the server. Close the app completely and open it again. If this stays, upload every file from the latest zip again.</b>'; }).catch(() => {});
     $('#sb', root).addEventListener('click', async () => {
       const v = parseFloat(String($('#budget', root).value).replace(/\s/g, '').replace(',', '.'));
       if (!(v > 0)) return toast('Enter a number');

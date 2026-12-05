@@ -1,10 +1,12 @@
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = 'lt-v32';
+const VERSION = 'lt-v33';
 const FILES = ['./', './index.html', './styles.css', './app.js', './db.js', './lock.js', './period.js', './importer.js', './records.js', './grades.js', './minecraft.js', './Life-Tracker-expenses-template.xlsx', './Life-Tracker-water-template.xlsx', './Life-Tracker-appliances-template.xlsx', './Life-Tracker-grades-template.xlsx', ...['emergency', 'software', 'dbboard', 'windows', 'computers', 'cars', 'carservices', 'carparts', 'recipes', 'takeaways', 'tanks', 'tankwater', 'tankmaint', 'fish', 'games', 'collectables', 'mcbuilds'].map(k => `./Life-Tracker-${k}-template.xlsx`),
-  './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-mono-512.png', './icons/apple-touch-icon.png'];
+  './manifest.webmanifest', './app-icon-192.png', './app-icon-512.png', './app-icon-mono-512.png', './app-apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // Fetch every file fresh (not from the browser's own cache). One missing file must not stop the update.
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(FILES.map(f =>
+    fetch(f, { cache: 'reload' }).then(r => { if (r.ok) return c.put(f, r); }).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
