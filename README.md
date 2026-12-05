@@ -1,18 +1,84 @@
-# Life Tracker, round 1 (Spend, Lock, Backup)
+# Life Tracker
 
-Plain HTML/CSS/JavaScript. No build step, no installs. Open the folder in Visual Studio Code to edit.
+A personal app for your phone, written in plain HTML, CSS and JavaScript. There is no build step and nothing to install. Open this folder in Visual Studio Code to read or edit it.
+
+All data stays on the phone, in the browser's storage. Nothing is sent anywhere. Back up regularly (see Backup below).
+
+## What is in the app
+
+Bottom bar: Home, Spend, Food (coming), Games (coming), More.
+
+**Spend**
+- Add an expense: amount first, then your most used stores, a remembered category per store, the date (it remembers the last date you used for 2 hours), an optional note and a receipt photo.
+- A store's default category is the one you set with "Make X the default for Store", otherwise the one used most for that store.
+- Categories: pick from your most used, or tap "+ More or new" to search all of them or type a new one. More > Categories lets you add, rename (this also updates old expenses) and remove them.
+- Expenses screen: dropdowns for Period, Store and Category, with totals and a per-store breakdown. Tap an entry to edit or delete it.
+- Budget month: More > Budget month. Set your usual pay day, and change the dates of a single month if pay came early or late. Home and the Expenses periods follow your budget month.
+- Home shows the budget month's spend, what is left and the days to go.
+
+**More > Your sections**
+- **Grades**: children, then school terms. Each term has a grade (RR, R, 1 to 12), start and end dates, class teachers (one per line), teacher comments, days absent, and "marks are given as" (a percentage, a level out of 7 or a level out of 5). Each term has subjects, and each subject has components (like Phonics) or assessments (tests, exams with dates and categories). The mark on the term report is the main subject mark, and the average of the components is shown beside it. The term average is rounded up (5.4 becomes 6). A category filter shows marks for one category only. Important dates per term (tests, camps, absences with the reason) show "In N days" when close. One report photo or PDF is kept per grade and year, because the latest report shows all the terms. Add it from any term's Report section.
+- **Appliances**: item, brand, model, serial number, store, date bought, price, warranty months, payment receipt and manual (photo or PDF). The list shows whether each is still under warranty.
+- **Emergency numbers**: grouped, with a call button.
+- **Software**: licence keys (hidden until you tap Show, with a Copy button).
+- **Water readings**: meter readings, usage between readings, and a graph of the last 12 (Used or Per day).
+- **DB board**: breakers per board, with number, what it is for, rating, type and room.
+- **Windows and blinds**: window sizes per room (mm), blind type and size, colour or brand, curtains.
+- **Computers**: one row per component, grouped by computer.
+
+Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide, Cars.
+
+**More > Fingerprint and PIN lock**
+Set a 4 to 6 digit PIN, then optionally add your fingerprint. The app locks when it opens and after a minute away. The lock keeps people out of the screen. It does not encrypt the stored data.
+
+**More > Backup and restore**
+One file with everything, including photos and PDFs. On the share screen choose Drive to save it to Google Drive. If no share screen opens the file downloads instead. Restore replaces everything in the app with the file's contents. Back up before changing phones or clearing browser data.
+
+**More > Import from Excel or CSV**
+Choose what you are importing, download its template, fill it in, then choose the file. A summary shows first and nothing is added until you tap Import. Importing the same file twice skips what is already saved. Rows with a problem are skipped and listed with the reason. A CSV exported from Notion also works: the app guesses the columns and you can correct them.
+
+| Importing | Template file |
+|---|---|
+| Expenses | Life-Tracker-expenses-template.xlsx |
+| Water readings | Life-Tracker-water-template.xlsx |
+| Appliances | Life-Tracker-appliances-template.xlsx |
+| Grades | Life-Tracker-grades-template.xlsx |
+| DB board | Life-Tracker-dbboard-template.xlsx |
+| Windows and blinds | Life-Tracker-windows-template.xlsx |
+| Computers | Life-Tracker-computers-template.xlsx |
+| Emergency numbers | Life-Tracker-emergency-template.xlsx |
+| Software | Life-Tracker-software-template.xlsx |
+
+Grades template: the Grades sheet has one row per subject component with a column for each term, and a row with Component = Total (or empty) is the mark for the whole subject. The optional Terms sheet adds start and end dates, class teachers (separate with a semicolon), teacher comments, days absent and marks out of. The optional Important dates sheet adds dates per term. Existing terms are never overwritten: those details are only filled in where the app has none yet. Photos, PDFs and the grade report are added in the app afterwards.
 
 ## Put it on your phone (GitHub Pages, free)
-1. Create a free account at github.com and a new **public** repository (e.g. `life-tracker`). It holds only the app code. Your data never leaves your phone.
-2. Click **Add file > Upload files**, drag in everything from this folder (index.html, app.js, db.js, lock.js, styles.css, sw.js, manifest.webmanifest and the icons folder), then **Commit**.
-3. Repository **Settings > Pages**: Source = "Deploy from a branch", Branch = `main`, folder `/ (root)`, Save.
-4. After about a minute, your address is `https://YOURNAME.github.io/life-tracker/`.
-5. On your Android phone open that address in Chrome, tap the **⋮ menu > Add to Home screen** (or "Install app").
+1. Create a free account at github.com and a new **public** repository (for example `life-tracker`). It holds only the app code. Your data never leaves your phone.
+2. Choose Add file, then Upload files. Drag in **everything inside this folder** (not the folder itself), so `index.html` sits at the top level. Click Commit changes.
+3. Settings, then Pages. Source: Deploy from a branch. Branch: `main`, folder `/ (root)`. Save.
+4. After a minute or two your address is `https://YOURNAME.github.io/life-tracker/`.
+5. Open it in Chrome on your phone, then use the menu to Add to Home screen (or Install app).
 
-Alternative: drag the folder onto https://app.netlify.com/drop for an instant address.
+Another option: drag the folder onto https://app.netlify.com/drop for an instant address.
 
-## Notes
-- The fingerprint option needs the secure (https) address above. It will not work when opening the files straight from storage.
-- Back up regularly (More > Backup and restore). Choose Drive on the share screen.
-- **When you change any file, bump `VERSION` in `sw.js`** (e.g. `lt-v2`) so phones pick up the update.
-- The lock keeps people out of the screen. It does not encrypt the stored data.
+The fingerprint option needs the secure (https) address.
+
+## Updating the app
+1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
+2. Wait a minute or two. Open the app. It updates itself and reloads once.
+3. More shows the app version at the bottom (for example `lt-v22`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v23`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+
+Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
+
+## The files
+- `index.html`: the page shell.
+- `app.js`: the router, Home, Spend, Expenses, More, Backup, lock screen, budget month, categories and the Import screen.
+- `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, computers). Each is a short definition near the top, so adding a field is a one-line change.
+- `grades.js`: grades, terms, subjects, components, dates and reports.
+- `importer.js`: reads .xlsx and .csv files and understands dates, amounts and column names.
+- `period.js`: budget months that follow your pay day.
+- `db.js`: storage on the phone (IndexedDB) and backup/restore.
+- `lock.js`: PIN and fingerprint.
+- `styles.css`: the dark theme.
+- `sw.js`: lets the app open offline and update itself. `manifest.webmanifest` and `icons/`: the installable app details.
+- `Life-Tracker-*-template.xlsx`: the import templates.

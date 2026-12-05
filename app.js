@@ -357,7 +357,7 @@ async function commitGrades(items, tdetails, tdates) {
     let kid = kids.get(it.child.toLowerCase());
     if (!kid) { kid = await add({ mod: 'kid', name: it.child, school: it.school || '', grade: it.grade }); kids.set(it.child.toLowerCase(), kid); }
     const tk = `${kid}|${it.year}|${it.term}|${it.grade}`; let term = terms.get(tk);
-    if (!term) { const o = { mod: 'term', kid, year: it.year, term: it.term, grade: it.grade, scale: it.scale, start: '', end: '', teachers: '', notes: '', report: null }; o.id = await add(o); term = { ...o, created: now }; terms.set(tk, term); }
+    if (!term) { const o = { mod: 'term', kid, year: it.year, term: it.term, grade: it.grade, scale: it.scale, start: '', end: '', teachers: '', notes: '', absent: '', report: null }; o.id = await add(o); term = { ...o, created: now }; terms.set(tk, term); }
     return term;
   };
   for (const it of items) {
@@ -374,6 +374,7 @@ async function commitGrades(items, tdetails, tdates) {
   for (const x of tdetails) {
     const term = await getTerm(x), patch = {};
     for (const k of ['start', 'end', 'teachers', 'notes']) if (x[k] && !term[k]) patch[k] = x[k];
+    if (x.absent !== '' && x.absent != null && (term.absent === '' || term.absent == null)) patch.absent = x.absent;
     if (Object.keys(patch).length) { Object.assign(term, patch); await db.put('records', { ...term, updated: now }); }
   }
   for (const x of tdates) {
@@ -481,8 +482,10 @@ async function ImportScreen() {
           if (kind === 'gterms') {
             const start = ref.t(mp.start) ? imp.parseDate(r[mp.start]) : '', end = ref.t(mp.end) ? imp.parseDate(r[mp.end]) : '';
             if ((ref.t(mp.start) && !start) || (ref.t(mp.end) && !end)) { out.errs.push(`${label}, row ${r.n}: date not understood`); continue; }
+            const absRaw = ref.t(mp.absent), absent = absRaw === '' ? '' : parseFloat(absRaw.replace(',', '.'));
+            if (absRaw !== '' && !(absent >= 0)) { out.errs.push(`${label}, row ${r.n}: days absent is not a number`); continue; }
             const sc2 = mp.scale >= 0 ? parseFloat(ref.t(mp.scale)) : NaN;
-            out.tdetails.push({ ...ref, scale: sc2 > 0 ? sc2 : ref.scale, start, end, teachers: ref.t(mp.teachers).split(/[;\n]+/).map(x => x.trim()).filter(Boolean).join('\n'), notes: ref.t(mp.notes) });
+            out.tdetails.push({ ...ref, scale: sc2 > 0 ? sc2 : ref.scale, start, end, absent, teachers: ref.t(mp.teachers).split(/[;\n]+/).map(x => x.trim()).filter(Boolean).join('\n'), notes: ref.t(mp.notes) });
           } else {
             const date = imp.parseDate(r[mp.date]), text = ref.t(mp.text);
             if (!date) { out.errs.push(`${label}, row ${r.n}: date not understood`); continue; }
@@ -508,7 +511,7 @@ async function ImportScreen() {
       }
       for (const x of out.tdetails) {
         const { tk, ex } = termKey(x), k = 'td' + tk;
-        const adds = !ex || (x.start && !ex.start) || (x.end && !ex.end) || (x.teachers && !ex.teachers) || (x.notes && !ex.notes);
+        const adds = !ex || (x.start && !ex.start) || (x.end && !ex.end) || (x.teachers && !ex.teachers) || (x.notes && !ex.notes) || (x.absent !== '' && (ex.absent === '' || ex.absent == null));
         if (adds && !seen.has(k)) { tu++; seen.add(k); } else dup++;
       }
       for (const x of out.tdates) {

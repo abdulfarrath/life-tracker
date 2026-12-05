@@ -15,6 +15,8 @@ const pc = v => (v == null ? '-' : num(v) + '%');
 const cls = v => (v == null ? '' : v >= 70 ? 'green' : v >= 50 ? 'amber' : 'red');
 const sc = t => +t.scale || 100;
 const fm = (v, S) => (v == null ? '-' : S === 100 ? num(v) + '%' : num(v * S / 100) + ' / ' + S);
+const ceilScale = (v, S) => Math.ceil(v * S / 100 - 1e-9);
+const fmT = (v, S) => (v == null ? '-' : S === 100 ? ceilScale(v, 100) + '%' : ceilScale(v, S) + ' / ' + S);
 const avg = l => { const o = l.reduce((s, a) => s + a.outOf, 0); return o > 0 ? l.reduce((s, a) => s + a.mark, 0) / o * 100 : null; };
 const byName = (a, b) => a.localeCompare(b);
 
@@ -22,7 +24,7 @@ let KID = null, GF = 'all', CF = 'all', CFT = null;
 
 async function load() {
   const l = await db.getAll('records'), by = m => l.filter(r => r.mod === m);
-  return { kids: by('kid'), terms: by('term'), subjs: by('subj'), assess: by('assess'), tdates: by('tdate') };
+  return { kids: by('kid'), terms: by('term'), subjs: by('subj'), assess: by('assess'), tdates: by('tdate'), greports: by('greport') };
 }
 const subjMark = (s, as, S) => (CF === 'all' && s.reported !== '' && s.reported != null ? +s.reported / S * 100 : avg(as));
 function termAvg(d, t) {
@@ -38,6 +40,8 @@ async function cascadeTerm(d, t) {
   for (const s of d.subjs.filter(x => x.term === t.id)) await cascadeSubj(d, s.id);
   for (const x of d.tdates.filter(x => x.term === t.id)) await db.del('records', x.id);
   await delFiles([t.report]); await db.del('records', t.id);
+  const same = d.terms.filter(x => x.id !== t.id && x.kid === t.kid && x.grade === t.grade && x.year === t.year);
+  if (!same.length) for (const g of d.greports.filter(x => x.kid === t.kid && x.grade === t.grade && x.year === t.year)) { await delFiles([g.report]); await db.del('records', g.id); }
 }
 
 /* ---------- small form engine ---------- */
@@ -128,6 +132,7 @@ export async function counts() { return (await db.getAll('records')).filter(r =>
 export async function screen(a, b) {
   switch (a) {
     case 'kid': return kidForm(b);
+    case 'report': return reportForm(+b);
     case 'termnew': return termForm('new');
     case 'termedit': return termForm(+b);
     case 'term': return termView(+b);
@@ -163,7 +168,7 @@ async function overview() {
     <div class="row between"><span class="sub">${esc([kid.school, kid.grade ? gl(kid.grade) : ''].filter(Boolean).join(', '))}</span><a class="link" href="#/grades/kid/${kid.id}">Edit child</a></div>
     ${pts.length ? `<div class="card"><h2>Average per term</h2>${chart(pts.map(x => ({ v: x.v, l1: 'T' + x.t.term, l2: "'" + String(x.t.year).slice(2) })))}<span class="note">Each bar is the average of that term's subjects.</span></div>` : ''}
     <div class="col" style="gap:8px"><h2>Terms</h2>
-      ${shown.length ? `<div class="list">${shown.map(t => { const v = termAvg(d, t); return `<a class="item" href="#/grades/term/${t.id}"><span class="col"><span class="t">${esc(termName(t))}</span><span class="s">${gl(t.grade)}${t.start && t.end ? ', ' + short(t.start) + ' to ' + short(t.end) : ''}</span></span>${v != null ? `<span class="pill ${cls(v)}">${fm(v, sc(t))}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">No terms yet. Tap + to add one.</div></div>'}</div>`;
+      ${shown.length ? `<div class="list">${shown.map(t => { const v = termAvg(d, t); return `<a class="item" href="#/grades/term/${t.id}"><span class="col"><span class="t">${esc(termName(t))}</span><span class="s">${gl(t.grade)}${t.start && t.end ? ', ' + short(t.start) + ' to ' + short(t.end) : ''}${+t.absent > 0 ? ', ' + t.absent + ' day' + (+t.absent === 1 ? '' : 's') + ' absent' : ''}</span></span>${v != null ? `<span class="pill ${cls(v)}">${fmT(v, sc(t))}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">No terms yet. Tap + to add one.</div></div>'}</div>`;
   return { html, bind(root) {
     root.querySelector('#kid').addEventListener('change', async e => { if (e.target.value === 'new') { location.hash = '#/grades/kid/new'; return; } KID = +e.target.value; await db.setSetting('gradesKid', KID); H.render(); });
     root.querySelector('#gf').addEventListener('change', e => { GF = e.target.value; H.render(true); });
@@ -180,7 +185,7 @@ async function kidForm(arg) {
       { k: 'grade', l: 'Current grade', t: 'select', opts: [['', 'Not set'], ...GR.map(g => [g, gl(g)])] },
     ],
     onSave: async o => { await save('kid', o, ex); if (!ex) { const l = await db.getAll('records'); KID = Math.max(...l.filter(r => r.mod === 'kid').map(r => r.id)); await db.setSetting('gradesKid', KID); } },
-    onDelete: ex && (async () => { for (const t of d.terms.filter(t => t.kid === ex.id)) await cascadeTerm(d, t); await db.del('records', ex.id); KID = null; }),
+    onDelete: ex && (async () => { for (const t of d.terms.filter(t => t.kid === ex.id)) await cascadeTerm(d, t); for (const g of d.greports.filter(x => x.kid === ex.id)) { await delFiles([g.report]); await db.del('records', g.id); } await db.del('records', ex.id); KID = null; }),
     delText: 'Delete this child and all their grades' });
 }
 
@@ -202,7 +207,8 @@ async function termForm(arg) {
       { k: 'start', l: 'Term starts', t: 'date' },
       { k: 'end', l: 'Term ends', t: 'date' },
       { k: 'notes', l: 'Teacher comments', t: 'long' },
-      { k: 'report', l: 'Term report (photo or PDF)', t: 'file' },
+      { k: 'absent', l: 'Days absent this term', t: 'number', ph: '0' },
+      { t: 'hint', text: 'Add the dates and the reasons for each absence under Important dates, for example "Absent: sick". The grade report is added from the term screen.' },
     ],
     onSave: async o => {
       o.term = +o.term; o.year = +o.year; o.scale = +o.scale;
@@ -221,7 +227,10 @@ async function termView(id) {
   const asOf = s => d.assess.filter(a => a.subject === s.id && (CF === 'all' || a.category === CF));
   const S = sc(t), rows = subs.map(s => ({ s, as: asOf(s), v: subjMark(s, asOf(s), S) }));
   const vals = rows.map(r => r.v).filter(v => v != null), tavg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  const rep = t.report ? await db.get('receipts', t.report) : null;
+  const gRep = d.greports.find(x => x.kid === t.kid && x.grade === t.grade && x.year === t.year);
+  const legacy = d.terms.filter(x => x.kid === t.kid && x.grade === t.grade && x.year === t.year && x.report).sort(termCmp)[0];
+  const repId = gRep ? gRep.report : legacy ? legacy.report : null;
+  const rep = repId ? await db.get('receipts', repId) : null;
   const dates = d.tdates.filter(x => x.term === id).sort((a, b) => a.date.localeCompare(b.date));
   const chron = d.terms.filter(x => x.kid === t.kid).sort((p, q) => termCmp(q, p)), at = chron.findIndex(x => x.id === id);
   const prev = chron.filter(x => x.id !== id && d.subjs.some(s => s.term === x.id))
@@ -231,15 +240,16 @@ async function termView(id) {
     <div class="col"><a class="back" href="#/grades">${svg(ICON.back, 18, 2)} Grades</a>
       <div class="head"><div class="col"><span class="sub">${gl(t.grade)}${t.start && t.end ? ', ' + full(t.start) + ' to ' + full(t.end) : ''}, ${S === 100 ? 'marks are percentages' : 'levels out of ' + S}</span><h1>${esc(termName(t))}</h1></div><a class="link" href="#/grades/termedit/${id}">Edit</a></div></div>
     ${t.teachers ? `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="sub">Class teacher${t.teachers.trim().split(/\n+/).length > 1 ? 's' : ''}:</span>${t.teachers.trim().split(/\n+/).map(n => `<span class="pill">${esc(n.trim())}</span>`).join('')}</div>` : ''}
-    <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fm(tavg, S)}</span></div>
+    ${t.absent !== '' && t.absent != null ? `<div class="row" style="gap:8px"><span class="sub">Days absent:</span><span class="pill ${+t.absent > 0 ? 'amber' : 'green'}">${num(+t.absent)}</span></div>` : ''}
+    <div class="card"><span class="sub">${CF === 'all' ? 'Term average' : esc(CF) + ' average'}</span><span class="big">${fmT(tavg, S)}</span></div>
     ${cats.length ? `<label class="f">Show marks for<select id="cf"><option value="all">All assessments</option>${cats.map(c => `<option value="${esc(c)}"${CF === c ? ' selected' : ''}>${esc(c)} only</option>`).join('')}</select></label>` : ''}
     <div class="col" style="gap:8px"><div class="row between"><h2>Subjects</h2><a class="link" href="#/grades/subjnew/${id}">+ Add subject</a></div>
       ${rows.length ? `<div class="list">${rows.map(r => `<a class="item" href="#/grades/subj/${r.s.id}"><span class="col"><span class="t">${esc(r.s.name)}</span><span class="s">${r.as.length} component${r.as.length === 1 ? '' : 's'} or assessment${r.as.length === 1 ? '' : 's'}</span></span>${r.v != null ? `<span class="pill ${cls(r.v)}">${fm(r.v, S)}</span>` : ''}</a>`).join('')}</div>`
         : `<div class="list"><div class="empty">No subjects yet.</div></div>${prev ? `<button class="btn ghost" id="copy">Copy subjects from ${esc(termName(prev))}</button>` : ''}`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Teacher comments</h2><a class="link" href="#/grades/termedit/${id}">${t.notes ? 'Edit' : '+ Add'}</a></div>
       ${t.notes ? `<div class="card"><span style="white-space:pre-wrap;font-size:15px;line-height:1.5">${esc(t.notes)}</span></div>` : '<div class="list"><div class="empty">No comments added yet.</div></div>'}</div>
-    <div class="col" style="gap:8px"><div class="row between"><h2>Report</h2></div>
-      ${rep ? `${url ? `<img class="thumb" alt="Term report" src="${url}" style="max-height:260px">` : `<span class="note">${esc(rep.name || 'Report file')}</span>`}<button class="btn ghost" id="openrep">Open full size</button>` : `<div class="list"><div class="empty">No report added. Use Edit to add the photo.</div></div>`}</div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Report, ${gl(t.grade)} ${t.year}</h2><a class="link" href="#/grades/report/${id}">${rep ? 'Replace' : '+ Add'}</a></div><span class="note">One report for the whole grade. It shows all the terms, so keep the latest one.</span>
+      ${rep ? `${url ? `<img class="thumb" alt="Term report" src="${url}" style="max-height:260px">` : `<span class="note">${esc(rep.name || 'Report file')}</span>`}<button class="btn ghost" id="openrep">Open full size</button>` : `<div class="list"><div class="empty">No report added yet.</div></div>`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Important dates</h2><a class="link" href="#/grades/dnew/${id}">+ Add date</a></div>
       ${dates.length ? `<div class="list">${dates.map(x => { const n = daysTo(x.date); return `<a class="item" href="#/grades/dedit/${x.id}"><span class="col"><span class="t">${esc(x.text)}</span><span class="s">${full(x.date)}</span></span>${n >= 0 && n <= 30 ? `<span class="pill ${n <= 7 ? 'amber' : 'green'}">${n === 0 ? 'Today' : 'In ' + n + ' day' + (n === 1 ? '' : 's')}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">Nothing added. Tests, camps, sports days...</div></div>'}</div>`;
   return { html, bind(root) {
@@ -248,6 +258,19 @@ async function termView(id) {
     if (cp) cp.addEventListener('click', async () => { for (const s of d.subjs.filter(x => x.term === prev.id)) await db.add('records', { mod: 'subj', term: id, name: s.name, reported: '', created: Date.now(), updated: Date.now() }); H.toast('Subjects copied'); H.render(); });
     const op = root.querySelector('#openrep'); if (op) op.addEventListener('click', () => window.open(URL.createObjectURL(rep.blob), '_blank'));
   } };
+}
+async function reportForm(termId) {
+  const d = await load(), t = d.terms.find(x => x.id === termId);
+  if (!t) return { html: '<h1>Not found</h1><a class="back" href="#/grades">Back</a>' };
+  const same = x => x.kid === t.kid && x.grade === t.grade && x.year === t.year;
+  const gRep = d.greports.find(same), legacy = d.terms.filter(x => same(x) && x.report).sort(termCmp)[0];
+  return form({ title: `Report, ${gl(t.grade)} ${t.year}`, back: '#/grades/term/' + termId, v: { report: gRep ? gRep.report : legacy ? legacy.report : null },
+    fields: [{ t: 'hint', text: 'One report for the whole grade. It shows all the terms, so add the latest one and replace it when a newer report arrives.' }, { k: 'report', l: 'Report (photo or PDF)', t: 'file' }],
+    onSave: async o => {
+      for (const x of d.terms.filter(x => same(x) && x.report)) { await db.put('records', { ...x, report: null }); if (x.report !== o.report) await delFiles([x.report]); }
+      if (!o.report) { if (gRep) await db.del('records', gRep.id); return; }
+      if (gRep) await db.put('records', { ...gRep, report: o.report, updated: Date.now() }); else await save('greport', { kid: t.kid, grade: t.grade, year: t.year, report: o.report });
+    } });
 }
 async function dateForm(arg, termId) {
   const d = await load(), item = arg == null ? null : d.tdates.find(x => x.id === arg);
