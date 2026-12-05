@@ -73,21 +73,24 @@ export const MODS = {
     title: 'Windows and blinds', one: 'window', blurb: 'Sizes per room, blinds and curtains',
     fields: [
       { k: 'room', l: 'Room', t: 'combo', req: 1, ph: 'Lounge, Main bedroom...' },
-      { k: 'window', l: 'Window', t: 'text', req: 1, ph: 'Big window, Left window...' },
+      { k: 'window', l: 'Window name', t: 'text', ph: 'Only if the room has more than one window' },
       { k: 'ww', l: 'Window width (mm)', t: 'number' },
       { k: 'wh', l: 'Window height (mm)', t: 'number' },
       { k: 'blind', l: 'Blind type', t: 'combo', sug: ['Roller', 'Venetian', 'Vertical', 'Wooden', 'Zebra', 'Blockout'] },
       { k: 'bw', l: 'Blind width (mm)', t: 'number' },
       { k: 'bh', l: 'Blind height (mm)', t: 'number' },
       { k: 'bnote', l: 'Blind colour or brand', t: 'text' },
-      { k: 'curtains', l: 'Curtains (type, rail length, drop)', t: 'long' },
+      { k: 'ctype', l: 'Curtain type', t: 'combo', sug: ['Eyelet', 'Pencil pleat', 'Pinch pleat', 'Tab top', 'Sheer', 'Blockout', 'Taped'] },
+      { k: 'cw', l: 'Curtain width (mm)', t: 'number' },
+      { k: 'ch', l: 'Curtain height (mm)', t: 'number' },
+      { k: 'curtains', l: 'Old curtain notes', t: 'long', legacy: 1 },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     group: r => r.room,
-    sort: (a, b) => a.window.localeCompare(b.window),
+    sort: (a, b) => (a.window || '').localeCompare(b.window || ''),
     row: r => {
       const dim = (w, h) => (w !== '' && w != null && h !== '' && h != null ? `${w} x ${h} mm` : '');
-      return { t: r.window, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + [r.blind, dim(r.bw, r.bh)].filter(Boolean).join(' ')), r.curtains && 'Curtains'].filter(Boolean).join(', ') };
+      return { t: r.window || r.room, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + [r.blind, dim(r.bw, r.bh)].filter(Boolean).join(' ')), (r.ctype || r.cw || r.curtains) && ('Curtains: ' + [r.ctype, dim(r.cw, r.ch)].filter(Boolean).join(' '))].filter(Boolean).join(', ') };
     },
   },
   computers: {
@@ -264,7 +267,7 @@ async function form(key, M, arg) {
     const box = root.querySelector('#form');
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
-      ${M.fields.map(field).join('')}
+      ${M.fields.filter(f => !f.legacy || v[f.k]).map(field).join('')}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
       ${editing ? '<button type="button" class="btn danger" id="del">Delete</button>' : ''}`;
