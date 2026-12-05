@@ -6,7 +6,7 @@ All data stays on the phone, in the browser's storage. Nothing is sent anywhere.
 
 ## What is in the app
 
-Bottom bar: Home, Spend, Food (coming), Games (coming), More.
+Bottom bar: Home, Spend, Food, Games (coming), More.
 
 **Spend**
 - Add an expense: amount first, then your most used stores, a remembered category per store, the date (it remembers the last date you used for 2 hours), an optional note and a receipt photo.
@@ -30,7 +30,11 @@ Bottom bar: Home, Spend, Food (coming), Games (coming), More.
 - **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, invoice number, invoice items (one line each for parts, labour and sundries, with amounts including VAT), total price (filled from the items if left empty), next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
 - **Car parts**: parts fitted per car (tyres, battery, filters...) with brand and part number, date fitted, odometer, where it was bought, price and warranty months.
 
-Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide.
+**Food** (bottom bar)
+- **Recipes**: name, type (grouped by type), serves, time, ingredients, method, where it came from, family favourite, photo and notes.
+- **Takeaways**: place, phone number (tap the phone icon to call), type of food, delivery or collect, what you usually order, last ordered, usual price, website and a menu photo or PDF.
+
+Still to come: Aquariums, Games with the Minecraft guide.
 
 **More > Fingerprint and PIN lock**
 Set a 4 to 6 digit PIN, then optionally add your fingerprint. The app locks when it opens and after a minute away. The lock keeps people out of the screen. It does not encrypt the stored data.
@@ -52,9 +56,13 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Cars | Life-Tracker-cars-template.xlsx |
 | Car services and repairs | Life-Tracker-carservices-template.xlsx |
 | Car parts | Life-Tracker-carparts-template.xlsx |
+| Recipes | Life-Tracker-recipes-template.xlsx |
+| Takeaways | Life-Tracker-takeaways-template.xlsx |
 | Computers | Life-Tracker-computers-template.xlsx |
 | Emergency numbers | Life-Tracker-emergency-template.xlsx |
 | Software | Life-Tracker-software-template.xlsx |
+
+Car services template: Invoice items go in one cell, separated by semicolons, each as description: amount (for example `Timingbelt kit: 2292.81; Labour: 1725`). Items with labour in the name become Labour, sundries become Other and the rest Parts. If Total price is empty it is added up from the items.
 
 Grades template: the Grades sheet has one row per subject component with a column for each term, and a row with Component = Total (or empty) is the mark for the whole subject. The optional Terms sheet adds start and end dates, class teachers (separate with a semicolon), teacher comments, days absent and marks out of. The optional Important dates sheet adds dates per term. Existing terms are never overwritten: those details are only filled in where the app has none yet. Photos, PDFs and the grade report are added in the app afterwards.
 
@@ -72,8 +80,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v27`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v28`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v28`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v29`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

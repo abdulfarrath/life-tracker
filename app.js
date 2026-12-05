@@ -313,7 +313,7 @@ async function Spend(arg) {
 async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
-  const later = ['Recipes and takeaways', 'Aquariums', 'Games and Minecraft guide'];
+  const later = ['Aquariums', 'Games and Minecraft guide'];
   const cnt = await rec.counts(), gcount = await gr.counts();
   return { html: `
     <h1>More</h1>
@@ -339,9 +339,14 @@ async function More() {
     });
   } };
 }
+async function Food() {
+  const cnt = await rec.counts();
+  const item = (k, t, s) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${t}</span><span class="s">${s}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
+  return { html: `<h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>` };
+}
 async function Soon(name) {
-  const text = { food: 'Recipes, takeaway menus and the kitchen guide', games: 'Games, collectables and the Minecraft guide' }[name];
-  return { html: `<h1>${name === 'food' ? 'Food' : 'Games'}</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+  const text = { games: 'Games, collectables and the Minecraft guide' }[name];
+  return { html: `<h1>Games</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
 }
 
 /* ---------- Import ---------- */
@@ -392,10 +397,10 @@ async function ImportScreen() {
   const GEN_SKIP = ['appliances', 'water'];
   const KINDS = [['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])];
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
-  const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'items') : []);
+  const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint') : []);
   const genericMap = (headers, M) => {
     const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set();
-    for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'items')) {
+    for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint')) {
       let hit = -1;
       for (const n of [f.l.toLowerCase(), f.k.toLowerCase(), ...(f.syn || [])]) { const i = h.findIndex((x, j) => x === n && !used.has(j)); if (i >= 0) { hit = i; break; } }
       map[f.k] = hit; if (hit >= 0) used.add(hit);
@@ -416,7 +421,7 @@ async function ImportScreen() {
     if (isGen()) {
       const fs = genFields();
       if (fs.some(f => f.req && m[f.k] < 0)) return out;
-      const key = o => fs.map(f => String(o[f.k] ?? '').toLowerCase()).join('|');
+      const key = o => fs.map(f => JSON.stringify(o[f.k] ?? '').toLowerCase()).join('|');
       const have = {}; for (const e of allRecs.filter(x => x.mod === st.kind)) { const k = key(e); have[k] = (have[k] || 0) + 1; }
       const seen = new Set();
       for (const r of data) {
@@ -426,11 +431,13 @@ async function ImportScreen() {
           const raw = m[f.k] >= 0 ? r[m[f.k]] ?? '' : ''; let v;
           if (f.t === 'date') { v = raw === '' ? '' : imp.parseDate(raw); if (raw !== '' && !v) err = `${f.l} not understood (${String(raw).slice(0, 16)})`; }
           else if (f.t === 'number' || f.t === 'money') { v = raw === '' ? '' : imp.parseAmount(raw); if (raw !== '' && Number.isNaN(v)) err = `${f.l} is not a number (${String(raw).slice(0, 16)})`; }
+          else if (f.t === 'items') v = String(raw).split(/[;\n]/).map(x => x.trim()).filter(Boolean).map(x => { const mm = x.match(/^(.*?)[\s:=-]*R?\s*([\d][\d\s.,]*)$/); const d = (mm ? mm[1] : x).trim(), amt = mm ? imp.parseAmount(mm[2]) : ''; return { d, k: /labou?r/i.test(d) ? 'Labour' : /sundr|consum|disposal|shop/i.test(d) ? 'Other' : 'Part', a: Number.isNaN(amt) ? '' : amt }; });
           else if (f.t === 'tel' && typeof raw === 'number') v = String(raw).length === 9 ? '0' + raw : String(raw);
           else v = String(raw).trim();
           if (f.req && v === '' && !err) err = `no ${f.l}`;
           o[f.k] = v;
         }
+        if (Array.isArray(o.items) && o.price === '') { const sum = o.items.reduce((x, i) => x + (+i.a || 0), 0); if (sum) o.price = Math.round(sum * 100) / 100; }
         if (err) { out.errs.push(`Row ${r.n}: ${err}`); continue; }
         const k = key(o);
         if (have[k] > 0 || seen.has(k)) { if (have[k] > 0) have[k]--; out.dups++; continue; }
@@ -854,7 +861,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, food: () => Soon('food'), games: () => Soon('games') };
+const ROUTES = { home: Home, food: Food, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, games: () => Soon('games') };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
 async function render(keepScroll) {

@@ -88,6 +88,42 @@ export const MODS = {
       return { t: r.window || r.room, s: [dim(r.ww, r.wh) && 'Window ' + dim(r.ww, r.wh), r.blind && ('Blind: ' + r.blind), r.ctype && ('Curtains: ' + r.ctype)].filter(Boolean).join(', ') };
     },
   },
+  recipes: {
+    title: 'Recipes', one: 'recipe', blurb: 'Ingredients and method', back: ['#/food', 'Food'],
+    fields: [
+      { k: 'name', l: 'Recipe', t: 'text', req: 1, ph: 'e.g. Chicken curry' },
+      { k: 'cat', l: 'Type', t: 'combo', sug: ['Breakfast', 'Main', 'Side', 'Salad', 'Soup', 'Baking', 'Dessert', 'Snack', 'Drink', 'Sauce'] },
+      { k: 'servings', l: 'Serves', t: 'number' },
+      { k: 'time', l: 'Time', t: 'text', ph: 'e.g. 45 min' },
+      { k: 'ingredients', l: 'Ingredients', t: 'long', ph: 'One per line' },
+      { k: 'method', l: 'Method', t: 'long', ph: 'Steps' },
+      { k: 'source', l: 'Where it came from (link or person)', t: 'text' },
+      { k: 'fav', l: 'Family favourite?', t: 'combo', sug: ['Yes', 'No'] },
+      { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.cat || 'Other',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: [r.servings !== '' && r.servings != null ? 'Serves ' + r.servings : '', r.time].filter(Boolean).join(', '), pill: r.fav === 'Yes' ? { label: 'Favourite', cls: 'green' } : undefined }),
+  },
+  takeaways: {
+    title: 'Takeaways', one: 'takeaway', blurb: 'Numbers, what we order and menus', back: ['#/food', 'Food'],
+    fields: [
+      { k: 'name', l: 'Place', t: 'text', req: 1, ph: 'e.g. Nando\'s' },
+      { k: 'phone', l: 'Phone number', t: 'tel' },
+      { k: 'kind', l: 'Type of food', t: 'combo', sug: ['Burgers', 'Chicken', 'Chinese', 'Curry', 'Fish and chips', 'Indian', 'Pizza', 'Steak', 'Sushi'] },
+      { k: 'how', l: 'Delivery or collect', t: 'combo', sug: ['Delivery', 'Collect', 'Both'] },
+      { k: 'order', l: 'What we usually order', t: 'long' },
+      { k: 'last', l: 'Last ordered', t: 'date' },
+      { k: 'price', l: 'Usual price', t: 'money' },
+      { k: 'link', l: 'Website or menu link', t: 'text' },
+      { k: 'menu', l: 'Menu photo or PDF', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.kind || 'Other',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: [r.how, r.last && 'Last: ' + fmt(r.last)].filter(Boolean).join(', '), call: r.phone || undefined }),
+  },
   cars: {
     title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence',
     fields: [
@@ -215,7 +251,7 @@ async function list(key, M) {
   const html = `
     <div class="head"><div class="col"><span class="sub">${recs.length} saved</span><h1>${esc(M.title)}</h1></div>
       <a class="fab" href="#/m/${key}/new" aria-label="Add ${esc(M.one)}">${svg(ICON.plus, 22, 2)}</a></div>
-    <a class="back" href="#/more" style="margin-top:-8px">${svg(ICON.back, 18, 2)} More</a>
+    <a class="back" href="${M.back ? M.back[0] : '#/more'}" style="margin-top:-8px">${svg(ICON.back, 18, 2)} ${M.back ? M.back[1] : 'More'}</a>
     ${recs.length > 5 || Q[key] ? `<input type="search" id="q" placeholder="Search" value="${esc(Q[key] || '')}" autocomplete="off">` : ''}
     ${M.filter ? `<label class="f">${esc(M.filter.label)}<select id="flt">${M.filter.opts.map(([v, l]) => `<option value="${v}"${(FLT[key] || 'all') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${key === 'water' && recs.length ? '<div id="ws" style="display:flex;flex-direction:column;gap:14px"></div>' : ''}
