@@ -26,8 +26,8 @@ Bottom bar: Home, Spend, Food (coming), Games (coming), More.
 - **Windows**: window sizes per room (mm), blind type, colour or brand, and curtain type. The window name is only needed when a room has more than one window.
 - **Computers**: one row per component, grouped by computer.
 
-- **Cars**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired).
-- **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, parts replaced (one per line), total price, next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
+- **Cars**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired). When it is amber or red a Renewed button appears on the list: tap it and confirm, and the expiry moves forward one year. The edit screen has the same option.
+- **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, invoice number, invoice items (one line each for parts, labour and sundries, with amounts including VAT), total price (filled from the items if left empty), next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
 - **Car parts**: parts fitted per car (tyres, battery, filters...) with brand and part number, date fitted, odometer, where it was bought, price and warranty months.
 
 Still to come: Recipes and takeaways, Aquariums, Games with the Minecraft guide.
@@ -72,8 +72,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v26`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v27`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v27`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v28`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

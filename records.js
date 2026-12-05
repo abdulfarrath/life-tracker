@@ -107,7 +107,7 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => {
       let pill; if (r.licence) { const d = daysBetween(H.today(), r.licence); pill = d < 0 ? { label: 'Licence expired', cls: 'red' } : d <= 30 ? { label: 'Licence in ' + d + ' day' + (d === 1 ? '' : 's'), cls: 'amber' } : { label: 'Licence ' + fmt(r.licence), cls: 'green' }; }
-      return { t: r.name, s: [[r.make, r.model, r.year].filter(Boolean).join(' '), r.reg].filter(Boolean).join(', '), pill };
+      return { t: r.name, s: [[r.make, r.model, r.year].filter(Boolean).join(' '), r.reg].filter(Boolean).join(', '), pill, renew: !!(r.licence && daysBetween(H.today(), r.licence) <= 30) };
     },
   },
   carservices: {
@@ -118,8 +118,10 @@ export const MODS = {
       { k: 'odo', l: 'Odometer (km)', t: 'number' },
       { k: 'type', l: 'What was done', t: 'combo', sug: ['Service', 'Repair', 'Tyres', 'Brakes', 'Battery', 'Oil change', 'Licence renewal', 'Inspection', 'Wheel alignment', 'Other'] },
       { k: 'workshop', l: 'Workshop', t: 'combo' },
-      { k: 'parts', l: 'Parts replaced', t: 'long', ph: 'One per line, e.g. Oil filter, Air filter, Front brake pads' },
-      { k: 'price', l: 'Total price', t: 'money' },
+      { k: 'inv', l: 'Invoice number', t: 'text' },
+      { k: 'items', l: 'Invoice items', t: 'items' },
+      { k: 'parts', l: 'Parts replaced (old notes)', t: 'long', legacy: 1 },
+      { k: 'price', l: 'Total price (incl. VAT)', t: 'money' },
       { k: 'next', l: 'Next service due (date)', t: 'date' },
       { k: 'nextkm', l: 'Next service due (km)', t: 'number' },
       { k: 'invoice', l: 'Invoice', t: 'file', accept: 'image/*,application/pdf' },
@@ -128,7 +130,7 @@ export const MODS = {
     group: r => r.car,
     sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
     row: r => {
-      const n = (r.parts || '').split(/[\n;,]/).filter(x => x.trim()).length;
+      const n = (r.items || []).length ? r.items.filter(x => x.k === 'Part').length : (r.parts || '').split(/[\n;,]/).filter(x => x.trim()).length;
       return { t: `${fmt(r.date)}${r.type ? ': ' + r.type : ''}`, s: [r.workshop, r.odo !== '' && r.odo != null ? r.odo + ' km' : '', n ? n + ' part' + (n === 1 ? '' : 's') + ' replaced' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' };
     },
   },
@@ -181,6 +183,8 @@ export const MODS = {
   },
 };
 
+const renewDate = lic => { let n = addMonths(lic, 12); if (n < H.today()) n = addMonths(H.today(), 12); return n; };
+
 function status(r) {
   const m = +r.months;
   if (!m || !r.bought) return { key: 'none', pill: { label: 'No warranty info', cls: '' } };
@@ -225,6 +229,7 @@ async function list(key, M) {
       const main = `<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
       const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
       if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
+      if (x.renew) return `<div class="item" style="align-items:center"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><span class="col" style="gap:6px;align-items:flex-end;flex:none">${tail}<button type="button" class="btn ghost" data-renew="${r.id}" style="min-height:36px;padding:0 12px;width:auto">Renewed</button></span></div>`;
       return `<a class="item" href="#/m/${key}/${r.id}">${main}${tail}</a>`;
     };
     let out;
@@ -240,6 +245,13 @@ async function list(key, M) {
     draw(root);
     if (key === 'water' && recs.length) drawWs(root, recs);
     const q = $('#q', root); if (q) q.addEventListener('input', () => { Q[key] = q.value; draw(root); });
+    $('#rl', root).addEventListener('click', async e => {
+      const b = e.target.closest('[data-renew]'); if (!b) return;
+      const r = recs.find(x => x.id === +b.dataset.renew); if (!r || !r.licence) return;
+      const n = renewDate(r.licence);
+      if (!confirm(`Licence renewed? The expiry date will move from ${fmt(r.licence)} to ${fmt(n)}.`)) return;
+      r.licence = n; r.updated = Date.now(); await db.put('records', r); H.toast('Licence now expires ' + fmt(n)); draw(root);
+    });
     const f = $('#flt', root); if (f) f.addEventListener('change', () => { FLT[key] = f.value; draw(root); });
   } };
 }
@@ -306,6 +318,13 @@ async function form(key, M, arg) {
       case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val)}"></div>`;
       case 'tel': return `<div class="col" style="gap:6px">${lab}<input type="tel" id="${id}" value="${esc(val)}" autocomplete="off"></div>`;
       case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
+      case 'items': {
+        const it = v[f.k] || [];
+        return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>
+          <span class="note">One line per item on the invoice: parts, labour, sundries. Amounts including VAT.</span>
+          ${it.map((x, i) => `<div class="card" style="padding:12px;gap:8px;display:flex;flex-direction:column" data-it="${i}"><input class="it-d" type="text" placeholder="e.g. Timing belt kit" value="${esc(x.d)}" autocomplete="off"><div class="row" style="gap:8px;align-items:center"><select class="it-k" style="flex:0 0 108px;width:108px">${['Part', 'Labour', 'Other'].map(o => `<option${o === x.k ? ' selected' : ''}>${o}</option>`).join('')}</select><input class="it-a" type="text" inputmode="decimal" placeholder="R" value="${esc(x.a)}" autocomplete="off"><button type="button" class="link" data-itrm="${i}" style="padding:0 6px;flex:none">Remove</button></div></div>`).join('')}
+          <button type="button" class="btn ghost" data-itadd="${f.k}">+ Add item</button><span class="note" id="ittot"></span></div>`;
+      }
       case 'secret': return `<div class="col" style="gap:6px">${lab}<div class="row"><input type="password" id="${id}" value="${esc(val)}" autocomplete="off" spellcheck="false"><button type="button" class="link" data-show="${f.k}" style="padding:0 6px">Show</button><button type="button" class="link" data-copy="${f.k}" style="padding:0 6px">Copy</button></div></div>`;
       case 'file': {
         const b = pend[f.k] || files[f.k]?.blob || files[f.k];
@@ -325,14 +344,22 @@ async function form(key, M, arg) {
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
       ${M.fields.filter(f => !f.legacy || v[f.k]).map(field).join('')}
+      ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
       ${editing ? '<button type="button" class="btn danger" id="del">Delete</button>' : ''}`;
     bind(box);
   }
-  const grab = box => M.fields.forEach(f => { if (f.t === 'file') return; const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
+  const grab = box => M.fields.forEach(f => {
+    if (f.t === 'file') return;
+    if (f.t === 'items') { v[f.k] = [...box.querySelectorAll('[data-it]')].map(r => ({ d: r.querySelector('.it-d').value.trim(), k: r.querySelector('.it-k').value, a: r.querySelector('.it-a').value.trim() })); return; } const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
   function bind(box) {
     const redraw = () => { grab(box); draw(document); };
+    const tot = () => { const e = box.querySelector('#ittot'); if (!e) return; const n = [...box.querySelectorAll('.it-a')].reduce((s, i) => s + (parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0), 0); e.textContent = n ? 'Items add up to R ' + n.toLocaleString('en-ZA', { maximumFractionDigits: 2 }) + '. This fills the total price if you leave it empty.' : ''; };
+    box.querySelectorAll('.it-a').forEach(i => i.addEventListener('input', tot)); tot();
+    box.querySelectorAll('[data-itadd]').forEach(b => b.addEventListener('click', () => { grab(box); (v[b.dataset.itadd] = v[b.dataset.itadd] || []).push({ d: '', k: 'Part', a: '' }); draw(document); setTimeout(() => { const l = document.querySelectorAll('.it-d'); l[l.length - 1]?.focus(); }, 0); }));
+    box.querySelectorAll('[data-itrm]').forEach(b => b.addEventListener('click', () => { grab(box); const f = M.fields.find(f => f.t === 'items'); v[f.k].splice(+b.dataset.itrm, 1); draw(document); }));
+    const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
       const i = box.querySelector('#f_' + b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide';
     }));
@@ -356,12 +383,23 @@ async function form(key, M, arg) {
       const rec = { mod: key };
       for (const f of M.fields) {
         if (f.t === 'file') continue;
+        if (f.t === 'items') {
+          rec[f.k] = [];
+          for (const x of (v[f.k] || [])) {
+            if (!x.d && !x.a) continue;
+            const n = x.a === '' ? '' : parseFloat(String(x.a).replace(/\s/g, '').replace(',', '.'));
+            if (n !== '' && !Number.isFinite(n)) { toast(`Amount for "${x.d || 'item'}" must be a number`); return; }
+            rec[f.k].push({ d: x.d, k: x.k, a: n });
+          }
+          continue;
+        }
         let x = String(v[f.k] ?? '').trim();
         if (f.t === 'number' || f.t === 'money') {
           if (x) { const n = parseFloat(x.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n)) { toast(`${f.l} must be a number`); return; } x = n; }
         }
         rec[f.k] = x;
       }
+      if (Array.isArray(rec.items) && rec.price === '') { const sum = rec.items.reduce((a, x) => a + (+x.a || 0), 0); if (sum) rec.price = Math.round(sum * 100) / 100; }
       for (const f of M.fields.filter(f => f.t === 'file')) {
         const old = editing ? editing[f.k] : null;
         if (pend[f.k]) {
