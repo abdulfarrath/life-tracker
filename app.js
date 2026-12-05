@@ -4,6 +4,7 @@ import * as per from './period.js';
 import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
+import * as mc from './minecraft.js';
 
 let PAYDAY = 1, PERIODS = [];
 const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
@@ -313,11 +314,10 @@ async function Spend(arg) {
 async function More() {
   const budget = await db.getSetting('budget', 24000);
   const on = await lock.isEnabled();
-  const later = ['Aquariums', 'Games and Minecraft guide'];
   const cnt = await rec.counts(), gcount = await gr.counts();
   return { html: `
     <h1>More</h1>
-    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="list"><a class="item" href="#/grades"><span class="col"><span class="t">Grades</span><span class="s">Terms, subjects and what made up each mark${gcount ? ', ' + gcount + ' child' + (gcount === 1 ? '' : 'ren') : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>${Object.entries(rec.MODS).map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>
+    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="list"><a class="item" href="#/grades"><span class="col"><span class="t">Grades</span><span class="s">Terms, subjects and what made up each mark${gcount ? ', ' + gcount + ' child' + (gcount === 1 ? '' : 'ren') : ''}</span></span>${svg(ICON.chev, 20, 2)}</a><a class="item" href="#/hub/aquariums"><span class="col"><span class="t">Aquariums</span><span class="s">Tanks, water tests, maintenance, fish and plants${(cnt.tanks || 0) + (cnt.tankwater || 0) + (cnt.tankmaint || 0) + (cnt.fish || 0) ? ', ' + ((cnt.tanks || 0) + (cnt.tankwater || 0) + (cnt.tankmaint || 0) + (cnt.fish || 0)) + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>${Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>
     <div class="col" style="gap:8px"><h2>App</h2></div>
     <div class="list">
       <a class="item" href="#/backup"><span class="col"><span class="t">Backup and restore</span><span class="s">Save a copy to Google Drive or your phone</span></span>${svg(ICON.chev, 20, 2)}</a>
@@ -328,7 +328,6 @@ async function More() {
     </div>
     <div class="card"><h2>Monthly budget</h2>
       <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
-    <div class="col" style="gap:8px"><h2>Coming in later rounds</h2><div class="list">${later.map(l => `<div class="item" style="min-height:48px"><span style="color:var(--grey);font-size:14px">${l}</span></div>`).join('')}</div></div>
     <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
     if (window.caches) caches.keys().then(k => { const v = k.filter(x => x.startsWith('lt-')).sort((p, q) => parseInt(p.slice(4)) - parseInt(q.slice(4))).pop(); if (v && $('#ver', root)) $('#ver', root).textContent = 'App version ' + v + '. Your data is stored only on this phone.'; });
@@ -344,9 +343,17 @@ async function Food() {
   const item = (k, t, s) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${t}</span><span class="s">${s}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>` };
 }
-async function Soon(name) {
-  const text = { games: 'Games, collectables and the Minecraft guide' }[name];
-  return { html: `<h1>Games</h1><div class="card"><h2>Coming in a later round</h2><span class="note">${text} are designed already and will be added after round 1.</span></div>` };
+async function Hub(name) {
+  const cnt = await rec.counts();
+  const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums' }[name] || name;
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
+}
+async function Games() {
+  const cnt = await rec.counts();
+  const it = (href, t, s, n) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
+  return { html: `<h1>Games</h1>
+    <div class="list">${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games)}${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables)}</div>
+    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}</div></div>` };
 }
 
 /* ---------- Import ---------- */
@@ -423,9 +430,21 @@ async function ImportScreen() {
       if (fs.some(f => f.req && m[f.k] < 0)) return out;
       const key = o => fs.map(f => JSON.stringify(o[f.k] ?? '').toLowerCase()).join('|');
       const have = {}; for (const e of allRecs.filter(x => x.mod === st.kind)) { const k = key(e); have[k] = (have[k] || 0) + 1; }
-      const seen = new Set();
-      for (const r of data) {
+      const seen = new Set(), CS = st.kind === 'carservices', grp = new Map();
+      let prev = null;
+      const accept = o => {
+        const k = key(o);
+        if (have[k] > 0 || seen.has(k)) { if (have[k] > 0) have[k]--; out.dups++; return; }
+        seen.add(k); out.recs.push(o);
+      };
+      for (let r of data) {
         if (r.every(x => x === '' || x == null)) continue;
+        if (CS) {
+          // an item row with no car and date belongs to the invoice above it: fill down
+          const cols = ['car', 'date', 'odo', 'type', 'workshop', 'inv'].map(k => m[k]).filter(i => i >= 0);
+          if (prev && m.car >= 0 && (r[m.car] ?? '') === '' && (m.date < 0 || (r[m.date] ?? '') === '')) { r = r.slice(); r.n = prev.n; cols.forEach(i => { r[i] = prev[i]; }); }
+          prev = r;
+        }
         const o = {}; let err = '';
         for (const f of fs) {
           const raw = m[f.k] >= 0 ? r[m[f.k]] ?? '' : ''; let v;
@@ -437,11 +456,20 @@ async function ImportScreen() {
           if (f.req && v === '' && !err) err = `no ${f.l}`;
           o[f.k] = v;
         }
-        if (Array.isArray(o.items) && o.price === '') { const sum = o.items.reduce((x, i) => x + (+i.a || 0), 0); if (sum) o.price = Math.round(sum * 100) / 100; }
         if (err) { out.errs.push(`Row ${r.n}: ${err}`); continue; }
-        const k = key(o);
-        if (have[k] > 0 || seen.has(k)) { if (have[k] > 0) have[k]--; out.dups++; continue; }
-        seen.add(k); out.recs.push(o);
+        if (CS) {
+          const it = o.itemd !== '' || o.itema !== '' ? { d: o.itemd, k: /^(part|labour|other)$/i.test(o.itemk) ? o.itemk[0].toUpperCase() + o.itemk.slice(1).toLowerCase() : /labou?r/i.test(o.itemd) ? 'Labour' : /sundr|consum|disposal|shop/i.test(o.itemd) ? 'Other' : 'Part', a: o.itema } : null;
+          delete o.itemd; delete o.itemk; delete o.itema;
+          const gk = [o.car, o.date, o.inv, o.workshop].join('|').toLowerCase(), g = grp.get(gk);
+          if (g) { if (it) g.items.push(it); if (Array.isArray(o.items)) g.items.push(...o.items); for (const kk of Object.keys(o)) if (kk !== 'items' && (g[kk] === '' || g[kk] == null) && o[kk] !== '') g[kk] = o[kk]; continue; }
+          o.items = [...(Array.isArray(o.items) ? o.items : []), ...(it ? [it] : [])]; grp.set(gk, o); continue;
+        }
+        if (Array.isArray(o.items) && o.price === '') { const sum = o.items.reduce((x, i) => x + (+i.a || 0), 0); if (sum) o.price = Math.round(sum * 100) / 100; }
+        accept(o);
+      }
+      for (const o of grp.values()) {
+        if (o.price === '') { const sum = o.items.reduce((s, i) => s + (+i.a || 0), 0); if (sum) o.price = Math.round(sum * 100) / 100; }
+        accept(o);
       }
       return out;
     }
@@ -861,9 +889,9 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, games: () => Soon('games') };
+const ROUTES = { home: Home, food: Food, hub: Hub, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
-const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games' };
+const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games', mc: 'games' };
 async function render(keepScroll) {
   const [name, arg, arg2] = (location.hash.slice(2) || 'home').split('/');
   const fn = ROUTES[name] || Home;
@@ -879,6 +907,7 @@ async function render(keepScroll) {
 /* ---------- start ---------- */
 (async function start() {
   rec.init({ esc, svg, ICON, toast, MON, today, shrink });
+  mc.init({ esc, svg, ICON });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;

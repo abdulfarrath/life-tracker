@@ -6,7 +6,7 @@ All data stays on the phone, in the browser's storage. Nothing is sent anywhere.
 
 ## What is in the app
 
-Bottom bar: Home, Spend, Food, Games (coming), More.
+Bottom bar: Home, Spend, Food, Games, More.
 
 **Spend**
 - Add an expense: amount first, then your most used stores, a remembered category per store, the date (it remembers the last date you used for 2 hours), an optional note and a receipt photo.
@@ -34,7 +34,19 @@ Bottom bar: Home, Spend, Food, Games (coming), More.
 - **Recipes**: name, type (grouped by type), serves, time, ingredients, method, where it came from, family favourite, photo and notes.
 - **Takeaways**: place, phone number (tap the phone icon to call), type of food, delivery or collect, what you usually order, last ordered, usual price, website and a menu photo or PDF.
 
-Still to come: Aquariums, Games with the Minecraft guide.
+**More > Aquariums** (opens a page with four lists)
+- **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
+- **Water tests**: per tank, newest first: pH, temperature, ammonia, nitrite, nitrate, GH and KH. A red badge shows when ammonia or nitrite is above zero.
+- **Tank maintenance**: water changes (with the percentage), filter cleans and so on, with an optional next due date. The badge turns amber 3 days before and red when overdue.
+- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank.
+
+**Games** (bottom bar)
+- **My games**: platform, status (Playing, Finished, Backlog, Wishlist), where and when bought, price, cover photo and notes.
+- **Collectables**: item, set or series, how many, condition, value and a photo.
+- **Minecraft builds and places**: name, world, type, dimension, X Y Z coordinates, materials, a screenshot and notes.
+- **Minecraft guide** (built into the app, nothing to enter): the **Enchanting guide** gives the cheapest anvil order and the level cost of every step for swords, axes, bows, crossbows, tridents, armour, pickaxes, shovels, hoes and fishing rods, so nothing becomes "Too expensive". **Ores and levels** lists the best Y level for each ore. **Trading tips** covers villagers, books and emeralds. The values are for Java Edition 1.21.
+
+All the planned sections are now built.
 
 **More > Fingerprint and PIN lock**
 Set a 4 to 6 digit PIN, then optionally add your fingerprint. The app locks when it opens and after a minute away. The lock keeps people out of the screen. It does not encrypt the stored data.
@@ -58,11 +70,18 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Car parts | Life-Tracker-carparts-template.xlsx |
 | Recipes | Life-Tracker-recipes-template.xlsx |
 | Takeaways | Life-Tracker-takeaways-template.xlsx |
+| Aquarium tanks | Life-Tracker-tanks-template.xlsx |
+| Water tests | Life-Tracker-tankwater-template.xlsx |
+| Tank maintenance | Life-Tracker-tankmaint-template.xlsx |
+| Fish and plants | Life-Tracker-fish-template.xlsx |
+| My games | Life-Tracker-games-template.xlsx |
+| Collectables | Life-Tracker-collectables-template.xlsx |
+| Minecraft builds and places | Life-Tracker-mcbuilds-template.xlsx |
 | Computers | Life-Tracker-computers-template.xlsx |
 | Emergency numbers | Life-Tracker-emergency-template.xlsx |
 | Software | Life-Tracker-software-template.xlsx |
 
-Car services template: Invoice items go in one cell, separated by semicolons, each as description: amount (for example `Timingbelt kit: 2292.81; Labour: 1725`). Items with labour in the name become Labour, sundries become Other and the rest Parts. If Total price is empty it is added up from the items.
+Car services template: one row per invoice item. Fill in the car, date, odometer, what was done, workshop and invoice number on the first row of an invoice; the rows below can leave those empty. Each row has the Item, Item type (Part, Labour or Other, or leave empty and the app guesses) and Item amount including VAT. Total price is optional and is added up from the items when empty.
 
 Grades template: the Grades sheet has one row per subject component with a column for each term, and a row with Component = Total (or empty) is the mark for the whole subject. The optional Terms sheet adds start and end dates, class teachers (separate with a semicolon), teacher comments, days absent and marks out of. The optional Important dates sheet adds dates per term. Existing terms are never overwritten: those details are only filled in where the app has none yet. Photos, PDFs and the grade report are added in the app afterwards.
 
@@ -80,8 +99,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom (for example `lt-v28`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v29`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom (for example `lt-v31`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v32`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
@@ -90,6 +109,7 @@ Never use "Clear data" for the site in Chrome: that deletes your saved data. Bac
 - `app.js`: the router, Home, Spend, Expenses, More, Backup, lock screen, budget month, categories and the Import screen.
 - `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, cars, computers). Each is a short definition near the top, so adding a field is a one-line change.
 - `grades.js`: grades, terms, subjects, components, dates and reports.
+- `minecraft.js`: the Minecraft guide (enchanting orders, ores, trading tips). To change a value, edit the lists near the top.
 - `importer.js`: reads .xlsx and .csv files and understands dates, amounts and column names.
 - `period.js`: budget months that follow your pay day.
 - `db.js`: storage on the phone (IndexedDB) and backup/restore.

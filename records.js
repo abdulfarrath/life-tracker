@@ -124,6 +124,129 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => ({ t: r.name, s: [r.how, r.last && 'Last: ' + fmt(r.last)].filter(Boolean).join(', '), call: r.phone || undefined }),
   },
+  tanks: {
+    title: 'Aquarium tanks', one: 'tank', blurb: 'Size, equipment and setup', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
+    fields: [
+      { k: 'name', l: 'Tank', t: 'text', req: 1, ph: 'e.g. Lounge tank' },
+      { k: 'kind', l: 'Water type', t: 'combo', sug: ['Freshwater', 'Saltwater', 'Brackish'] },
+      { k: 'litres', l: 'Size (litres)', t: 'number' },
+      { k: 'setup', l: 'Date set up', t: 'date' },
+      { k: 'place', l: 'Where it stands', t: 'text' },
+      { k: 'filter', l: 'Filter', t: 'text' },
+      { k: 'heater', l: 'Heater', t: 'text' },
+      { k: 'light', l: 'Light', t: 'text' },
+      { k: 'decor', l: 'Substrate, plants and decor', t: 'long' },
+      { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: [r.kind, r.litres !== '' && r.litres != null ? r.litres + ' L' : '', r.place].filter(Boolean).join(', ') }),
+  },
+  tankwater: {
+    title: 'Water tests', one: 'water test', blurb: 'pH, ammonia, nitrite, nitrate and temperature', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
+    fields: [
+      { k: 'tank', l: 'Tank', t: 'combo', req: 1, src: 'tanks:name', ph: 'Which tank' },
+      { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
+      { k: 'ph', l: 'pH', t: 'number' },
+      { k: 'temp', l: 'Temperature (C)', t: 'number' },
+      { k: 'nh3', l: 'Ammonia (ppm)', t: 'number' },
+      { k: 'no2', l: 'Nitrite (ppm)', t: 'number' },
+      { k: 'no3', l: 'Nitrate (ppm)', t: 'number' },
+      { k: 'gh', l: 'GH', t: 'number' },
+      { k: 'kh', l: 'KH', t: 'number' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.tank,
+    sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
+    row: r => {
+      const has = v => v !== '' && v != null, bad = (has(r.nh3) && +r.nh3 > 0) || (has(r.no2) && +r.no2 > 0);
+      return { t: fmt(r.date), s: [has(r.ph) && 'pH ' + r.ph, has(r.temp) && r.temp + ' C', has(r.nh3) && 'NH3 ' + r.nh3, has(r.no2) && 'NO2 ' + r.no2, has(r.no3) && 'NO3 ' + r.no3].filter(Boolean).join(', '), pill: bad ? { label: 'Ammonia or nitrite', cls: 'red' } : undefined };
+    },
+  },
+  tankmaint: {
+    title: 'Tank maintenance', one: 'job', blurb: 'Water changes, filter cleans and feeding', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
+    fields: [
+      { k: 'tank', l: 'Tank', t: 'combo', req: 1, src: 'tanks:name', ph: 'Which tank' },
+      { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
+      { k: 'task', l: 'What was done', t: 'combo', req: 1, sug: ['Water change', 'Filter cleaned', 'Filter media replaced', 'Glass cleaned', 'Plants trimmed', 'Medication added', 'Bulb replaced', 'Other'] },
+      { k: 'pct', l: 'Water changed (%)', t: 'number', ph: '25' },
+      { k: 'next', l: 'Next due', t: 'date' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.tank,
+    sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
+    row: r => {
+      let pill; if (r.next) { const d = daysBetween(H.today(), r.next); pill = d < 0 ? { label: 'Overdue', cls: 'red' } : d <= 3 ? { label: 'Due in ' + d + ' day' + (d === 1 ? '' : 's'), cls: 'amber' } : undefined; }
+      return { t: `${fmt(r.date)}: ${r.task}`, s: [r.pct !== '' && r.pct != null ? r.pct + '% changed' : '', r.next && 'Next ' + fmt(r.next)].filter(Boolean).join(', '), pill };
+    },
+  },
+  fish: {
+    title: 'Fish and plants', one: 'fish or plant', blurb: 'What lives in each tank', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
+    fields: [
+      { k: 'tank', l: 'Tank', t: 'combo', req: 1, src: 'tanks:name', ph: 'Which tank' },
+      { k: 'name', l: 'Fish or plant', t: 'combo', req: 1, ph: 'e.g. Neon tetra' },
+      { k: 'qty', l: 'How many', t: 'number', def: '1' },
+      { k: 'status', l: 'Status', t: 'combo', def: 'In tank', sug: ['In tank', 'Died', 'Moved', 'Sold'] },
+      { k: 'added', l: 'Date added', t: 'date', def: 'today' },
+      { k: 'price', l: 'Price', t: 'money' },
+      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    filter: { label: 'Show', opts: [['all', 'All'], ['in', 'In tank'], ['gone', 'Died, moved or sold']], test: (r, v) => v === 'all' || ((r.status || 'In tank') === 'In tank') === (v === 'in') },
+    group: r => r.tank,
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: [r.added && 'Added ' + fmt(r.added), r.store].filter(Boolean).join(', '), pill: r.status && r.status !== 'In tank' ? { label: r.status, cls: r.status === 'Died' ? 'red' : 'amber' } : undefined }),
+  },
+  games: {
+    title: 'My games', one: 'game', blurb: 'What you own and what you are playing', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'Game', t: 'text', req: 1 },
+      { k: 'platform', l: 'Platform', t: 'combo', sug: ['PC', 'PlayStation', 'Xbox', 'Switch', 'Phone', 'Tablet'] },
+      { k: 'status', l: 'Status', t: 'combo', def: 'Playing', sug: ['Playing', 'Finished', 'Backlog', 'Wishlist'] },
+      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'bought', l: 'Date bought', t: 'date' },
+      { k: 'price', l: 'Price', t: 'money' },
+      { k: 'photo', l: 'Cover photo', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.status || 'Other',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: [r.platform, r.store].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+  },
+  collectables: {
+    title: 'Collectables', one: 'collectable', blurb: 'Cards, figures and sets', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'Item', t: 'text', req: 1 },
+      { k: 'series', l: 'Set or series', t: 'combo' },
+      { k: 'qty', l: 'How many', t: 'number', def: '1' },
+      { k: 'cond', l: 'Condition', t: 'combo', sug: ['New', 'Sealed', 'Good', 'Used'] },
+      { k: 'value', l: 'Value', t: 'money' },
+      { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.series || 'Other',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: r.cond || '', right: r.value !== '' && r.value != null ? 'R ' + Number(r.value).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+  },
+  mcbuilds: {
+    title: 'Minecraft builds and places', one: 'build', blurb: 'Your bases, farms and coordinates', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'Name', t: 'text', req: 1, ph: 'e.g. Main base, Iron farm' },
+      { k: 'world', l: 'World', t: 'combo', ph: 'World name' },
+      { k: 'kind', l: 'Type', t: 'combo', sug: ['Base', 'House', 'Farm', 'Redstone', 'Portal', 'Village', 'Mine', 'Monument', 'Other'] },
+      { k: 'dim', l: 'Dimension', t: 'combo', def: 'Overworld', sug: ['Overworld', 'Nether', 'End'] },
+      { k: 'x', l: 'X', t: 'number' },
+      { k: 'y', l: 'Y', t: 'number' },
+      { k: 'z', l: 'Z', t: 'number' },
+      { k: 'materials', l: 'Materials or what is inside', t: 'long' },
+      { k: 'photo', l: 'Screenshot', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    group: r => r.world || 'No world',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => { const has = v => v !== '' && v != null; return { t: r.name, s: [r.kind, r.dim !== 'Overworld' && r.dim, (has(r.x) || has(r.y) || has(r.z)) && `X ${r.x} Y ${r.y} Z ${r.z}`].filter(Boolean).join(', ') }; },
+  },
   cars: {
     title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence',
     fields: [
@@ -156,6 +279,9 @@ export const MODS = {
       { k: 'workshop', l: 'Workshop', t: 'combo' },
       { k: 'inv', l: 'Invoice number', t: 'text' },
       { k: 'items', l: 'Invoice items', t: 'items' },
+      { k: 'itemd', l: 'Item', t: 'text', noform: 1 },
+      { k: 'itemk', l: 'Item type', t: 'text', noform: 1 },
+      { k: 'itema', l: 'Item amount', t: 'money', noform: 1 },
       { k: 'parts', l: 'Parts replaced (old notes)', t: 'long', legacy: 1 },
       { k: 'price', l: 'Total price (incl. VAT)', t: 'money' },
       { k: 'next', l: 'Next service due (date)', t: 'date' },
@@ -331,6 +457,7 @@ function summary(recs, mode) {
 
 /* ---------- form ---------- */
 async function form(key, M, arg) {
+  M = { ...M, fields: M.fields.filter(f => !f.noform) };
   const { esc, svg, ICON, toast } = H;
   const editing = arg === 'new' ? null : (await db.getAll('records')).find(r => r.id === +arg && r.mod === key);
   if (arg !== 'new' && !editing) return { html: '<h1>Not found</h1><a class="back" href="#/m/' + key + '">Back</a>' };
