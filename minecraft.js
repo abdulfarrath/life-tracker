@@ -29,6 +29,96 @@ const TRADE = [
   ['Wandering trader', 'Sometimes arrives with two llamas. Sells saplings, dyes, flowers and other rare blocks for emeralds.'],
 ];
 
+const DYES = [
+  ['White', '#F2F2F2', 'Bone meal, or lily of the valley'],
+  ['Light gray', '#9D9D97', 'Azure bluet, oxeye daisy or white tulip. Or gray + white, or black + 2 white'],
+  ['Gray', '#474F52', 'Black + white'],
+  ['Black', '#1D1D21', 'Ink sac, or wither rose'],
+  ['Brown', '#835432', 'Cocoa beans'],
+  ['Red', '#B02E26', 'Poppy, red tulip, rose bush or beetroot'],
+  ['Orange', '#F9801D', 'Orange tulip or torchflower. Or red + yellow'],
+  ['Yellow', '#FED83D', 'Dandelion or sunflower'],
+  ['Lime', '#80C71F', 'Green + white'],
+  ['Green', '#5E7C16', 'Smelt a cactus in a furnace'],
+  ['Cyan', '#169C9C', 'Blue + green'],
+  ['Light blue', '#3AB3DA', 'Blue orchid. Or blue + white'],
+  ['Blue', '#3C44AA', 'Lapis lazuli, or cornflower'],
+  ['Purple', '#8932B8', 'Blue + red'],
+  ['Magenta', '#C74EBD', 'Allium or lilac. Or pink + purple, or red + blue + pink'],
+  ['Pink', '#F38BAA', 'Pink tulip or peony. Or red + white'],
+];
+
+const DISCS = [
+  ['13', 'Chests in dungeons, ancient cities and woodland mansions. Or a creeper killed by a skeleton'],
+  ['Cat', 'Same chests as 13. Or a creeper killed by a skeleton'],
+  ['Blocks', 'Creeper killed by a skeleton or stray'],
+  ['Chirp', 'Creeper killed by a skeleton or stray'],
+  ['Far', 'Creeper killed by a skeleton or stray'],
+  ['Mall', 'Creeper killed by a skeleton or stray'],
+  ['Mellohi', 'Creeper killed by a skeleton or stray (Bedrock: also buried treasure)'],
+  ['Stal', 'Creeper killed by a skeleton or stray'],
+  ['Strad', 'Creeper killed by a skeleton or stray'],
+  ['Ward', 'Creeper killed by a skeleton or stray'],
+  ['11', 'Creeper killed by a skeleton or stray'],
+  ['Wait', 'Creeper killed by a skeleton or stray (Bedrock: also buried treasure)'],
+  ['Otherside', 'Chests in dungeons, ancient cities and strongholds'],
+  ['5', 'Find 9 disc fragments in ancient city chests, then craft them together'],
+  ['Pigstep', 'Bastion remnant chests in the Nether'],
+  ['Relic', 'Brush suspicious gravel in trail ruins'],
+  ['Precipice', 'Vaults in trial chambers'],
+  ['Creator', 'Ominous vaults in trial chambers'],
+  ['Creator (Music Box)', 'Break decorated pots in trial chamber corridors, a very low chance'],
+  ['Tears', 'Newer disc: reflect a ghast fireball back at the ghast. Check in game'],
+  ['Lava Chicken', 'Newer disc: kill a chicken jockey rider before its chicken. Check in game'],
+  ['Bounce', 'Newer disc: sulfur caves mineshaft chests. Check in game'],
+  ['Flurry', 'Newer disc: igloo chests. Check in game'],
+];
+
+// [name, hunger points, saturation, how to get or make it, group]
+const FOOD = [
+  ['Cooked porkchop', 8, 12.8, 'Cook a raw porkchop in a furnace, smoker or campfire', 'Meat and fish'],
+  ['Steak', 8, 12.8, 'Cook raw beef', 'Meat and fish'],
+  ['Cooked mutton', 6, 9.6, 'Cook raw mutton', 'Meat and fish'],
+  ['Cooked salmon', 6, 9.6, 'Cook raw salmon', 'Meat and fish'],
+  ['Cooked chicken', 6, 7.2, 'Cook raw chicken', 'Meat and fish'],
+  ['Cooked rabbit', 5, 6, 'Cook raw rabbit', 'Meat and fish'],
+  ['Cooked cod', 5, 6, 'Cook raw cod', 'Meat and fish'],
+  ['Raw beef', 3, 1.8, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Raw porkchop', 3, 1.8, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Raw rabbit', 3, 1.8, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Raw mutton', 2, 1.2, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Raw chicken', 2, 1.2, 'Can give the Hunger effect. Cook it first', 'Meat and fish'],
+  ['Raw salmon', 2, 0.4, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Raw cod', 2, 0.4, 'Eat as is. Cooking it is much better', 'Meat and fish'],
+  ['Tropical fish', 1, 0.2, 'Eat as is', 'Meat and fish'],
+  ['Pufferfish', 1, 0.2, 'Poisons you. Do not eat it', 'Meat and fish'],
+  ['Rotten flesh', 4, 0.8, 'Zombie drop. Can give the Hunger effect', 'Meat and fish'],
+  ['Spider eye', 2, 3.2, 'Spider drop. Poisons you', 'Meat and fish'],
+  ['Golden carrot', 6, 14.4, 'Craft a carrot surrounded by 8 gold nuggets. The best food for staying full', 'Farm foods'],
+  ['Baked potato', 5, 6, 'Cook a potato in a furnace, smoker or campfire', 'Farm foods'],
+  ['Carrot', 3, 3.6, 'Eat as is. Farm it', 'Farm foods'],
+  ['Apple', 4, 2.4, 'Eat as is. Drops from oak and dark oak leaves', 'Farm foods'],
+  ['Melon slice', 2, 1.2, 'Eat as is. Break a melon block', 'Farm foods'],
+  ['Sweet berries', 2, 0.4, 'Eat as is. Found in taigas', 'Farm foods'],
+  ['Glow berries', 2, 0.4, 'Eat as is. Hang in lush caves', 'Farm foods'],
+  ['Beetroot', 1, 1.2, 'Eat as is. Farm it', 'Farm foods'],
+  ['Potato', 1, 0.6, 'Eat as is. Cook it instead', 'Farm foods'],
+  ['Poisonous potato', 2, 1.2, 'Sometimes found when harvesting potatoes. Can poison you', 'Farm foods'],
+  ['Dried kelp', 1, 0.6, 'Smelt kelp in a furnace, smoker or campfire. Quick to eat', 'Farm foods'],
+  ['Rabbit stew', 10, 12, 'Craft: cooked rabbit, carrot, baked potato, a mushroom and a bowl', 'Cooked and crafted'],
+  ['Pumpkin pie', 8, 4.8, 'Craft: pumpkin, sugar and an egg', 'Cooked and crafted'],
+  ['Bread', 5, 6, 'Craft: 3 wheat in a row', 'Cooked and crafted'],
+  ['Beetroot soup', 6, 7.2, 'Craft: 6 beetroot and a bowl', 'Cooked and crafted'],
+  ['Mushroom stew', 6, 7.2, 'Craft: a red mushroom, a brown mushroom and a bowl', 'Cooked and crafted'],
+  ['Suspicious stew', 6, 7.2, 'Craft: red mushroom, brown mushroom, a flower and a bowl. The flower decides the effect', 'Cooked and crafted'],
+  ['Honey bottle', 6, 1.2, 'Use a glass bottle on a bee nest, or craft 1 honey block and 4 bottles', 'Cooked and crafted'],
+  ['Cookie', 2, 0.4, 'Craft: 2 wheat and 1 cocoa beans (makes 8)', 'Cooked and crafted'],
+  ['Cake (per slice)', 2, 0.4, 'Craft: 3 milk buckets, 2 sugar, 1 egg and 3 wheat. A cake has 7 slices', 'Cooked and crafted'],
+  ['Golden apple', 4, 9.6, 'Craft an apple surrounded by 8 gold ingots. Gives regeneration and absorption', 'Special'],
+  ['Enchanted golden apple', 4, 9.6, 'Cannot be crafted. Only found in some loot chests', 'Special'],
+  ['Chorus fruit', 4, 2.4, 'Grows in the End. Teleports you a short way', 'Special'],
+];
+
 const back = (href, label) => `<a class="back" href="${href}">${H.svg(H.ICON.back, 18, 2)} ${label}</a>`;
 const item = (href, t, s, pill) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0"><span class="t">${H.esc(t)}</span>${s ? `<span class="s">${H.esc(s)}</span>` : ''}</span>${pill ? `<span class="pill ${pill[1]}">${H.esc(pill[0])}</span>` : ''}${H.svg(H.ICON.chev, 20, 2)}</a>`;
 
@@ -60,11 +150,49 @@ function trade() {
     ${TRADE.map(t => `<div class="card"><h2>${H.esc(t[0])}</h2><span class="note">${H.esc(t[1])}</span></div>`).join('')}` };
 }
 
+const toggle = async (key, name) => { const l = await H.db.getSetting(key, []); const i = l.indexOf(name); if (i >= 0) l.splice(i, 1); else l.push(name); await H.db.setSetting(key, l); };
+
+function dyes() {
+  return { html: `${back('#/games', 'Games')}<h1>Dyes</h1>
+    <div class="card"><span class="note">Dye wool, beds, banners, glass, concrete, terracotta, leather armour and sheep. Dyes can also be bought from villagers.</span></div>
+    <div class="list">${DYES.map(d => `<div class="item" style="align-items:flex-start"><span style="flex:none;width:34px;height:34px;border-radius:10px;background:${d[1]};border:1px solid #ffffff33"></span><span class="col" style="flex:1;min-width:0;gap:3px"><span class="t">${d[0]}</span><span class="s">${H.esc(d[2])}</span></span></div>`).join('')}</div>` };
+}
+
+async function discs() {
+  const got = await H.db.getSetting('mcDiscs', []);
+  return { html: `${back('#/games', 'Games')}<h1>Music discs</h1>
+    <div class="card"><span class="sub">Collected</span><span class="big">${got.length} of ${DISCS.length}</span><span class="note">Tick each disc as you find it. Play them in a jukebox. The last four are newer discs and the details may change, so check them in the game.</span></div>
+    <div class="list" id="dl">${DISCS.map(d => `<label class="item" style="align-items:flex-start;cursor:pointer"><input type="checkbox" data-d="${H.esc(d[0])}" ${got.includes(d[0]) ? 'checked' : ''} style="flex:none;width:22px;height:22px;margin-top:2px"><span class="col" style="flex:1;min-width:0;gap:3px"><span class="t">${H.esc(d[0])}</span><span class="s">${H.esc(d[1])}</span></span></label>`).join('')}</div>`,
+  bind(root) { root.querySelector('#dl').addEventListener('change', async e => { const c = e.target.closest('[data-d]'); if (!c) return; await toggle('mcDiscs', c.dataset.d); const n = (await H.db.getSetting('mcDiscs', [])).length; root.querySelector('.big').textContent = n + ' of ' + DISCS.length; }); } };
+}
+
+function food() {
+  const groups = [...new Set(FOOD.map(f => f[4]))];
+  return { html: `${back('#/games', 'Games')}<h1>Food and hunger</h1>
+    <div class="card"><span class="note">Hunger points: 2 points fill one drumstick, and the bar has 10. Saturation is the hidden store that keeps you full for longer, so a high saturation means you eat less often. Java Edition.</span></div>
+    ${groups.map(g => `<div class="col" style="gap:6px"><h2>${H.esc(g)}</h2><div class="list">${FOOD.filter(f => f[4] === g).map(f => `<div class="item" style="align-items:flex-start"><span class="col" style="flex:1;min-width:0;gap:3px"><span class="t">${H.esc(f[0])}</span><span class="s">${H.esc(f[3])}</span><span class="s">Saturation ${f[2]}</span></span><span class="pill ${f[1] >= 8 ? 'green' : f[1] >= 5 ? '' : 'amber'}" style="flex:none">${f[1]} hunger</span></div>`).join('')}</div></div>`).join('')}` };
+}
+
+async function spawn() {
+  const n = (await H.db.getAll('records')).filter(r => r.mod === 'mcspawner').length;
+  return { html: `${back('#/games', 'Games')}<h1>Disabling spawners</h1>
+    <a class="btn" href="#/m/mcspawner">Your pictures and notes${n ? ' (' + n + ')' : ''}</a>
+    <div class="card"><h2>How it works (Java Edition)</h2><span class="note">A spawner places mobs in a 9 x 3 x 9 area around it. Stop that area from working and it stops spawning. Bedrock uses a slightly different shape, about 4 blocks out, so check your version.</span></div>
+    <div class="card"><h2>Dark spawners (zombie, skeleton, spider)</h2><span class="note">These spawn in the dark. A torch placed next to the spawner usually lights the whole area and switches it off. Check it in your version.</span></div>
+    <div class="card"><h2>Blaze and silverfish</h2><span class="note">These need a brighter area, light level 12 or more, so one torch is not enough. Use several full-brightness light blocks around it, a close grid of torches on the spawner's level, or lava placed above it.</span></div>
+    <div class="card"><h2>Fill the space</h2><span class="note">Mobs need room to spawn. Filling the area with solid blocks stops any spawner. For a magma cube spawner, which ignores light, this is the main way.</span></div>
+    <span class="note">Add your own pictures and notes with the button above, for example a screenshot of the torch layout that worked.</span>` };
+}
+
 export async function screen(a, b) {
   switch (a) {
     case 'ench': return b === undefined || b === '' ? enchList() : enchView(b);
     case 'ores': return ores();
     case 'trade': return trade();
+    case 'dyes': return dyes();
+    case 'discs': return discs();
+    case 'food': return food();
+    case 'spawn': return spawn();
     default: return { html: '<h1>Not found</h1>' };
   }
 }

@@ -6,7 +6,7 @@ All data stays on the phone, in the browser's storage. Nothing is sent anywhere.
 
 ## What is in the app
 
-Bottom bar: Home, Spend, Food, Games, More.
+Bottom bar: Home, Spend, Cars, Games, More.
 
 **Home**
 - This month's spending against your budget, the top category and an Add expense button.
@@ -14,13 +14,14 @@ Bottom bar: Home, Spend, Food, Games, More.
 - Shortcut tiles to Grades, Cars, Aquariums, Appliances, Water readings and Emergency numbers.
 - The latest expenses, and a reminder when your last backup is over 2 weeks old.
 
-**More** is grouped as Spending (monthly budget, budget month, categories), Your sections (A to Z; Cars and Aquariums open a page with their lists; Food and Games are on the bottom bar) and Data and privacy (import, backup, lock).
+**More** is grouped as Spending (monthly budget, budget month, categories, stores), Your sections (A to Z; Food and Aquariums open a page with their lists; Cars and Games are on the bottom bar) and Data and privacy (import, backup, lock).
 
 **Spend**
 - Add an expense: amount first, then your most used stores, a remembered category per store, the date (it remembers the last date you used for 2 hours), an optional note and a receipt photo.
 - A store's default category is the one you set with "Make X the default for Store", otherwise the one used most for that store.
 - Categories: pick from your most used, or tap "+ More or new" to search all of them or type a new one. More > Categories lets you add, rename (this also updates old expenses) and remove them.
 - Expenses screen: dropdowns for Period, Store and Category, with totals and a per-store breakdown. Tap an entry to edit or delete it.
+- Stores: More > Stores lists every store with its expense count and total. Add a store before you use it, rename one (rename it to another store's name to merge them, and all its expenses move across), set its default category, or remove it when it has no expenses.
 - Budget month: More > Budget month. Set your usual pay day, and change the dates of a single month if pay came early or late. Home and the Expenses periods follow your budget month.
 - Home shows the budget month's spend, what is left and the days to go.
 
@@ -34,11 +35,12 @@ Bottom bar: Home, Spend, Food, Games, More.
 - **Windows**: window sizes per room (mm), blind type, colour or brand, and curtain type. The window name is only needed when a room has more than one window.
 - **Computers**: one row per component, grouped by computer.
 
-- **Cars**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired). When it is amber or red a Renewed button appears on the list: tap it and confirm, and the expiry moves forward one year. The edit screen has the same option.
+- **Cars** (bottom bar, opens a page with three lists)
+- **Cars list**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired). When it is amber or red a Renewed button appears on the list: tap it and confirm, and the expiry moves forward one year. The edit screen has the same option.
 - **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, invoice number, invoice items (one line each for parts, labour and sundries, with amounts including VAT), total price (filled from the items if left empty), next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
 - **Car parts**: parts fitted per car (tyres, battery, filters...) with brand and part number, date fitted, odometer, where it was bought, price and warranty months.
 
-**Food** (bottom bar)
+**Food** (More > Food)
 - **Recipes**: name, type (grouped by type), serves, time, ingredients, method, where it came from, family favourite, photo and notes.
 - **Takeaways**: place, phone number (tap the phone icon to call), type of food, delivery or collect, what you usually order, last ordered, usual price, website and a menu photo or PDF.
 
@@ -46,13 +48,14 @@ Bottom bar: Home, Spend, Food, Games, More.
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
 - **Water tests**: per tank, newest first: pH, temperature, ammonia, nitrite, nitrate, GH and KH. A red badge shows when ammonia or nitrite is above zero.
 - **Tank maintenance**: water changes (with the percentage), filter cleans and so on, with an optional next due date. The badge turns amber 3 days before and red when overdue.
-- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank.
+- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank. The **Look up the name on the internet** button fills in a photo and a short description from Wikipedia (needs internet). You can replace the photo from your gallery or camera.
 
 **Games** (bottom bar)
 - **My games**: platform, status (Playing, Finished, Backlog, Wishlist), where and when bought, price, cover photo and notes.
 - **Collectables**: item, set or series, how many, condition, value and a photo.
 - **Minecraft builds and places**: name, world, type, dimension, X Y Z coordinates, materials, a screenshot and notes.
-- **Minecraft guide** (built into the app, nothing to enter): the **Enchanting guide** gives the cheapest anvil order and the level cost of every step for swords, axes, bows, crossbows, tridents, armour, pickaxes, shovels, hoes and fishing rods, so nothing becomes "Too expensive". **Ores and levels** lists the best Y level for each ore. **Trading tips** covers villagers, books and emeralds. The values are for Java Edition 1.21.
+- **Disabling spawners**: tips for each kind of spawner, plus a list where you add your own pictures or diagrams and notes.
+- **Minecraft guide** (built into the app, nothing to enter): the **Enchanting guide** gives the cheapest anvil order and the level cost of every step for swords, axes, bows, crossbows, tridents, armour, pickaxes, shovels, hoes and fishing rods, so nothing becomes "Too expensive". **Ores and levels** lists the best Y level for each ore. **Trading tips** covers villagers, books and emeralds. **Dyes** shows how to make all 16 colours. **Music discs** is a checklist of every disc and where to find it (your ticks are saved). **Food and hunger** lists what each food restores and how to craft or cook it. The values are for Java Edition 1.21 and may differ slightly on Bedrock.
 
 All the planned sections are now built.
 
@@ -107,8 +110,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v33`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v34`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v36`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v37`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
@@ -126,3 +129,5 @@ Never use "Clear data" for the site in Chrome: that deletes your saved data. Bac
 - `app-icon-192.png`, `app-icon-512.png`, `app-icon-mono-512.png`, `app-apple-touch-icon.png`: the app icon.
 - `sw.js`: lets the app open offline and update itself. `manifest.webmanifest`: the installable app details (name, icon and the long-press shortcuts).
 - `Life-Tracker-*-template.xlsx`: the import templates.
+
+Every "Bought at" box (appliances, car parts, fish and plants, games) suggests the stores from More > Stores and the stores in your expenses, and a new store typed there is added to the Stores list.

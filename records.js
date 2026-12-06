@@ -17,7 +17,7 @@ export const MODS = {
       { k: 'brand', l: 'Brand', t: 'text' },
       { k: 'model', l: 'Model', t: 'text' },
       { k: 'serial', l: 'Serial number', t: 'text' },
-      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'bought', l: 'Date bought', t: 'date', def: 'today' },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'months', l: 'Warranty (months)', t: 'number', ph: '24' },
@@ -189,8 +189,10 @@ export const MODS = {
       { k: 'status', l: 'Status', t: 'combo', def: 'In tank', sug: ['In tank', 'Died', 'Moved', 'Sold'] },
       { k: 'added', l: 'Date added', t: 'date', def: 'today' },
       { k: 'price', l: 'Price', t: 'money' },
-      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
+      { k: 'info', l: 'About this fish or plant (from the internet)', t: 'long' },
+      { k: 'link', l: 'Source link', t: 'text' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     filter: { label: 'Show', opts: [['all', 'All'], ['in', 'In tank'], ['gone', 'Died, moved or sold']], test: (r, v) => v === 'all' || ((r.status || 'In tank') === 'In tank') === (v === 'in') },
@@ -204,7 +206,7 @@ export const MODS = {
       { k: 'name', l: 'Game', t: 'text', req: 1 },
       { k: 'platform', l: 'Platform', t: 'combo', sug: ['PC', 'PlayStation', 'Xbox', 'Switch', 'Phone', 'Tablet'] },
       { k: 'status', l: 'Status', t: 'combo', def: 'Playing', sug: ['Playing', 'Finished', 'Backlog', 'Wishlist'] },
-      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'bought', l: 'Date bought', t: 'date' },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'photo', l: 'Cover photo', t: 'file', accept: 'image/*' },
@@ -247,8 +249,21 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => { const has = v => v !== '' && v != null; return { t: r.name, s: [r.kind, r.dim !== 'Overworld' && r.dim, (has(r.x) || has(r.y) || has(r.z)) && `X ${r.x} Y ${r.y} Z ${r.z}`].filter(Boolean).join(', ') }; },
   },
+  mcspawner: {
+    title: 'Disabling spawners', one: 'spawner guide', blurb: 'Your own pictures and notes on switching spawners off', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'Title', t: 'text', req: 1, ph: 'e.g. Zombie spawner, light method' },
+      { k: 'mob', l: 'Spawner type', t: 'combo', sug: ['Zombie', 'Skeleton', 'Spider', 'Cave spider', 'Blaze', 'Silverfish', 'Magma cube', 'Other'] },
+      { k: 'photo', l: 'Picture or diagram', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'photo2', l: 'Second picture', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'notes', l: 'How it works', t: 'long' },
+    ],
+    group: r => r.mob || 'Other',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: (r.notes || '').split('\n')[0].slice(0, 60) }),
+  },
   cars: {
-    title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence', back: ['#/hub/cars', 'Cars'], hub: 'cars',
+    title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence', back: ['#/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'name', l: 'Car', t: 'text', req: 1, ph: 'e.g. Wife\'s Polo, Bakkie' },
       { k: 'make', l: 'Make', t: 'combo', ph: 'Toyota, VW...' },
@@ -270,7 +285,7 @@ export const MODS = {
     },
   },
   carservices: {
-    title: 'Car services and repairs', one: 'service', blurb: 'What was done, parts replaced, price and date', back: ['#/hub/cars', 'Cars'], hub: 'cars',
+    title: 'Car services and repairs', one: 'service', blurb: 'What was done, parts replaced, price and date', back: ['#/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
       { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
@@ -297,14 +312,14 @@ export const MODS = {
     },
   },
   carparts: {
-    title: 'Car parts', one: 'part', blurb: 'Parts fitted: brand, part number, when and price', back: ['#/hub/cars', 'Cars'], hub: 'cars',
+    title: 'Car parts', one: 'part', blurb: 'Parts fitted: brand, part number, when and price', back: ['#/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
       { k: 'part', l: 'Part', t: 'combo', req: 1, sug: ['Tyres', 'Battery', 'Oil filter', 'Air filter', 'Fuel filter', 'Cabin filter', 'Spark plugs', 'Brake pads', 'Brake discs', 'Wiper blades', 'Shocks', 'Timing belt', 'Globes'] },
       { k: 'brand', l: 'Brand and part number', t: 'text' },
       { k: 'date', l: 'Date fitted', t: 'date', def: 'today' },
       { k: 'odo', l: 'Odometer (km)', t: 'number' },
-      { k: 'store', l: 'Bought at', t: 'combo' },
+      { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'months', l: 'Warranty (months)', t: 'number' },
       { k: 'notes', l: 'Notes', t: 'long' },
@@ -491,7 +506,7 @@ async function form(key, M, arg) {
   if (!editing) M.fields.forEach(f => { if (f.def) v[f.k] = f.def === 'today' ? H.today() : f.def; });
   const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
   const pend = {}, files = {}, ext = {};
-  for (const f of M.fields) if (f.src) { const [m, k] = f.src.split(':'); ext[f.k] = [...new Set((await all(m)).map(r => r[k]).filter(Boolean))]; if (!editing && ext[f.k].length === 1 && !v[f.k]) v[f.k] = ext[f.k][0]; }
+  for (const f of M.fields) if (f.src === 'stores') ext[f.k] = await H.stores(); else if (f.src) { const [m, k] = f.src.split(':'); ext[f.k] = [...new Set((await all(m)).map(r => r[k]).filter(Boolean))]; if (!editing && ext[f.k].length === 1 && !v[f.k]) v[f.k] = ext[f.k][0]; }
   for (const f of M.fields) if (f.t === 'file' && v[f.k]) files[f.k] = await db.get('receipts', v[f.k]);
   const urls = [];
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
@@ -533,6 +548,7 @@ async function form(key, M, arg) {
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
       ${M.fields.filter(f => !f.legacy || v[f.k]).map(field).join('')}
+      ${key === 'fish' ? '<button type="button" class="btn ghost" id="lookup">Look up the name on the internet</button><span class="note" id="lkmsg">Fills in a photo and a description from Wikipedia. You can still replace the photo from your gallery or camera.</span>' : ''}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
@@ -548,6 +564,25 @@ async function form(key, M, arg) {
     box.querySelectorAll('.it-a').forEach(i => i.addEventListener('input', tot)); tot();
     box.querySelectorAll('[data-itadd]').forEach(b => b.addEventListener('click', () => { grab(box); (v[b.dataset.itadd] = v[b.dataset.itadd] || []).push({ d: '', k: 'Part', a: '' }); draw(document); setTimeout(() => { const l = document.querySelectorAll('.it-d'); l[l.length - 1]?.focus(); }, 0); }));
     box.querySelectorAll('[data-itrm]').forEach(b => b.addEventListener('click', () => { grab(box); const f = M.fields.find(f => f.t === 'items'); v[f.k].splice(+b.dataset.itrm, 1); draw(document); }));
+    const lk = box.querySelector('#lookup'); if (lk) lk.addEventListener('click', async () => {
+      grab(box); const q = (v.name || '').trim(), msg = box.querySelector('#lkmsg');
+      if (!q) { toast('Type the fish or plant name first'); return; }
+      lk.disabled = true; msg.textContent = 'Looking up ' + q + '...';
+      try {
+        const api = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=';
+        let hit = (await (await fetch(api + encodeURIComponent(q + ' aquarium'))).json()).query.search[0];
+        if (!hit) hit = (await (await fetch(api + encodeURIComponent(q))).json()).query.search[0];
+        if (!hit) throw new Error('none');
+        const sm = await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hit.title.replace(/ /g, '_')))).json();
+        if (sm.extract) v.info = sm.extract;
+        v.link = (sm.content_urls && sm.content_urls.desktop && sm.content_urls.desktop.page) || v.link || '';
+        let gotPic = false;
+        if (sm.thumbnail && sm.thumbnail.source && !pend.photo && !(v.photo && files.photo)) {
+          try { const b = await (await fetch(sm.thumbnail.source)).blob(); if ((b.type || '').startsWith('image/')) { pend.photo = new File([b], q + '.jpg', { type: b.type }); v._rm_photo = false; gotPic = true; } } catch (e) {}
+        }
+        draw(document); toast('Found: ' + sm.title + (gotPic ? '' : ' (no photo added)'));
+      } catch (e) { lk.disabled = false; msg.textContent = 'Could not find that online. Check the name and your internet connection.'; }
+    });
     const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
       const i = box.querySelector('#f_' + b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide';
@@ -599,6 +634,7 @@ async function form(key, M, arg) {
         else rec[f.k] = old || null;
       }
       rec.created = editing ? editing.created : Date.now(); rec.updated = Date.now();
+      for (const f of M.fields) if (f.src === 'stores' && rec[f.k]) await H.addStore(rec[f.k]);
       if (editing) { rec.id = editing.id; await db.put('records', rec); } else await db.add('records', rec);
       urls.forEach(u => URL.revokeObjectURL(u));
       toast('Saved'); location.hash = '#/m/' + key;

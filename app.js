@@ -5,10 +5,11 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
-const BUILD = 33;  // matches VERSION in sw.js
+const BUILD = 36;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
-const loadPeriods = async () => { STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
+let EXTRA = [];
+const loadPeriods = async () => { EXTRA = await db.getSetting('extraStores', []); STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
 const curP = () => per.periodFor(today(), PAYDAY, PERIODS);
 const prevP = p => per.previous(p, PAYDAY, PERIODS);
 const short = s => { const [y, m, d] = s.split('-'); return `${+d} ${MON[m - 1]}`; };
@@ -41,6 +42,7 @@ const ICON = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   spend: '<path d="M3 7.5h16a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7.5L5.5 4H17"/><circle cx="16.5" cy="13.8" r="1.1"/>',
   food: '<path d="M7 3v7M4 3v5a3 3 0 0 0 6 0V3M7 10v11"/><path d="M17 21V3c-2.5 1.5-4 4.5-4 8h4"/>',
+  cars: '<path d="M3 17v-4l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v4h-1.6M4.6 17H3M9 17h6"/><path d="M3 13h18"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
   games: '<path d="M7 7h10a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.5l-2-2h-3l-2 2H7a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z"/><path d="M7.5 10v4M5.5 12h4"/><path d="M15.5 11h.01M17.5 13h.01"/>',
   more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -109,7 +111,7 @@ async function Home() {
     <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
     ${att.length ? `<div class="col" style="gap:8px"><h2>Needs attention</h2><div class="list">${att.slice(0, 6).map(x => `<a class="item" href="${x.href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.s)}</span></span><span class="pill ${x.pill[1]}">${esc(x.pill[0])}</span></a>`).join('')}</div></div>` : ''}
     <div class="col" style="gap:8px"><h2>Your sections</h2><div class="tiles">
-      ${tile('#/grades', 'Grades', gcount)}${tile('#/hub/cars', 'Cars', (cnt.cars || 0))}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/appliances', 'Appliances', cnt.appliances)}${tile('#/m/water', 'Water readings', cnt.water)}${tile('#/m/emergency', 'Emergency numbers', cnt.emergency)}
+      ${tile('#/grades', 'Grades', gcount)}${tile('#/cars', 'Cars', (cnt.cars || 0))}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/appliances', 'Appliances', cnt.appliances)}${tile('#/m/water', 'Water readings', cnt.water)}${tile('#/m/emergency', 'Emergency numbers', cnt.emergency)}
     </div></div>
     <div class="col"><h2>Latest expenses</h2></div>
     ${rows(all.slice(0, 3)) }` };
@@ -238,7 +240,7 @@ async function Spend(arg) {
     const ns = $('#newstore', form);
     if (ns) {
       const cnt = {}; for (const e of all) cnt[e.store] = (cnt[e.store] || 0) + 1;
-      const names = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+      const names = [...Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]), ...EXTRA.filter(n => !(n in cnt))];
       const sugg = $('#sugg', form);
       const show = () => {
         const q = ns.value.trim().toLowerCase();
@@ -323,9 +325,10 @@ async function More() {
   const on = await lock.isEnabled();
   const cnt = await rec.counts(), gcount = await gr.counts();
   const sum = ks => ks.reduce((n, k) => n + (cnt[k] || 0), 0);
-  const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'], cars: ['Cars', 'Licence, services, invoices and parts'] };
+  const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
+    { t: 'Food', s: 'Recipes and takeaways', href: '#/food', n: sum(['recipes', 'takeaways']) },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
@@ -338,8 +341,9 @@ async function More() {
       <div class="list">
         ${link('#/period', 'Budget month', rangeLabel(curP()))}
         ${link('#/categories', 'Categories', 'Add, rename or remove spending categories')}
+        ${link('#/stores', 'Stores', 'Add, rename or merge stores and set their default category')}
       </div></div>
-    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Food and Games are on the bottom bar.</span>
+    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Cars and Games are on the bottom bar.</span>
       <div class="list">${secs.map(x => link(x.href, esc(x.t), esc(x.s) + (x.n ? ', ' + x.n + (x.u ? ' ' + x.u : ' saved') : ''))).join('')}</div></div>
     <div class="col" style="gap:8px"><h2>Data and privacy</h2>
       <div class="list">
@@ -361,19 +365,19 @@ async function More() {
 async function Food() {
   const cnt = await rec.counts();
   const item = (k, t, s) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${t}</span><span class="s">${s}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
-  return { html: `<h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>` };
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>` };
 }
 async function Hub(name) {
   const cnt = await rec.counts();
   const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars' }[name] || name;
-  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
+  return { html: `${name === 'cars' ? '' : `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a>`}<h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
 }
 async function Games() {
   const cnt = await rec.counts();
   const it = (href, t, s, n) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
     <div class="list">${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games)}${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables)}</div>
-    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}</div></div>` };
+    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}${it('#/mc/dyes', 'Dyes', 'How to make every colour')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it')}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}</div></div>` };
 }
 
 /* ---------- Import ---------- */
@@ -757,6 +761,62 @@ async function Period() {
   } };
 }
 
+/* ---------- Stores ---------- */
+async function Stores() {
+  const all = await expenses(), by = {};
+  all.forEach(e => { const k = e.store.toLowerCase(); (by[k] = by[k] || { name: e.store, n: 0, sum: 0 }); by[k].n++; by[k].sum += e.amount; });
+  EXTRA.forEach(n => { const k = n.toLowerCase(); if (!by[k]) by[k] = { name: n, n: 0, sum: 0 }; });
+  const list = Object.values(by).sort((p, q) => p.name.localeCompare(q.name));
+  const cats = [...CATS].sort((p, q) => p.localeCompare(q));
+  const row = s => { const dc = STORECATS[s.name.toLowerCase()] || '', auto = rememberedCat(all, s.name);
+    return `<div class="item" data-store="${esc(s.name)}" style="flex-direction:column;align-items:stretch;gap:8px">
+      <div class="row between"><span class="col"><span class="t">${esc(s.name)}</span><span class="s">${s.n} expense${s.n === 1 ? '' : 's'}${s.n ? ', ' + money(s.sum) : ', no expenses yet'}</span></span>
+        <span class="row" style="gap:0"><button class="link" data-ren="${esc(s.name)}" style="padding:0 10px">Rename</button><button class="link" data-del="${esc(s.name)}" style="padding:0 10px;color:#E0605A">Remove</button></span></div>
+      <label class="f" style="margin:0"><span>Default category</span><select data-cat="${esc(s.name)}"><option value="">Automatic${auto ? ' (' + esc(auto) + ')' : ''}</option>${cats.map(c => `<option${c === dc ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label></div>`; };
+  return { html: `
+    <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Stores</h1></div>
+    <div class="row"><input type="text" id="ns" placeholder="New store" autocomplete="off"><button class="btn" id="add" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Add</button></div>
+    ${list.length > 8 ? '<input type="text" id="sq" placeholder="Search stores" autocomplete="off">' : ''}
+    <div class="list" id="sl">${list.map(row).join('') || '<div class="empty">No stores yet. They appear here as you add expenses.</div>'}</div>
+    <p class="note">Rename a store to the name of another one to merge them: all expenses move across. Removing a store only takes it off this list when it has no expenses.</p>`,
+  bind(root) {
+    const add = async () => {
+      const n = $('#ns', root).value.trim(); if (!n) return;
+      if (list.some(s => s.name.toLowerCase() === n.toLowerCase())) return toast('Already in the list');
+      EXTRA.push(n); await db.setSetting('extraStores', EXTRA); render(true);
+    };
+    $('#add', root).addEventListener('click', add);
+    $('#ns', root).addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    const sq = $('#sq', root); if (sq) sq.addEventListener('input', () => { const q = sq.value.trim().toLowerCase(); root.querySelectorAll('[data-store]').forEach(r => { r.style.display = r.dataset.store.toLowerCase().includes(q) ? '' : 'none'; }); });
+    root.addEventListener('change', async e => {
+      const s = e.target.closest('[data-cat]'); if (!s) return;
+      const k = s.dataset.cat.toLowerCase(); if (s.value) STORECATS[k] = s.value; else delete STORECATS[k];
+      await db.setSetting('storeCats', STORECATS); toast(s.value ? s.value + ' is now the default' : 'Default is automatic again');
+    });
+    root.addEventListener('click', async e => {
+      const rn = e.target.closest('[data-ren]'), dl = e.target.closest('[data-del]');
+      if (rn) {
+        const old = rn.dataset.ren, n = (prompt('Rename store', old) || '').trim();
+        if (!n || n === old) return;
+        const ok = old.toLowerCase(), nk = n.toLowerCase(), target = list.find(s => s.name.toLowerCase() === nk && nk !== ok);
+        if (target && !confirm(`"${target.name}" already exists. Move all of ${old}'s expenses into it?`)) return;
+        const final = target ? target.name : n;
+        for (const x of all) if (x.store.toLowerCase() === ok) await db.put('expenses', { ...x, store: final });
+        const fk = final.toLowerCase();
+        if (STORECATS[ok] && fk !== ok) { if (!STORECATS[fk]) STORECATS[fk] = STORECATS[ok]; delete STORECATS[ok]; await db.setSetting('storeCats', STORECATS); }
+        EXTRA = EXTRA.filter(x => x.toLowerCase() !== ok); if (EXTRA.some(x => x.toLowerCase() === fk) === false && !all.some(x => x.store.toLowerCase() === ok)) EXTRA.push(final);
+        await db.setSetting('extraStores', EXTRA); toast('Renamed'); render(true);
+      }
+      if (dl) {
+        const nm = dl.dataset.del, s = by[nm.toLowerCase()];
+        if (s && s.n) return toast('It has expenses. Rename it to merge them into another store');
+        if (!confirm(`Remove "${nm}" from your list?`)) return;
+        EXTRA = EXTRA.filter(x => x.toLowerCase() !== nm.toLowerCase()); await db.setSetting('extraStores', EXTRA); delete STORECATS[nm.toLowerCase()]; await db.setSetting('storeCats', STORECATS); render(true);
+      }
+    });
+  } };
+}
+
 /* ---------- Categories ---------- */
 async function Categories() {
   const all = await expenses(), use = {};
@@ -909,25 +969,28 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b) };
-const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['food', 'Food', 'food'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
-const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', food: 'food', games: 'games', mc: 'games' };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b) };
+const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
+const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
 async function render(keepScroll) {
   const [name, arg, arg2] = (location.hash.slice(2) || 'home').split('/');
   const fn = ROUTES[name] || Home;
-  const view = $('#view'), top = view.scrollTop;
+  let view = $('#view'); const top = view.scrollTop;
   const s = await fn(arg, arg2);
+  const fresh = view.cloneNode(false); view.replaceWith(fresh); view = fresh;  // a clean element, so old click handlers are dropped
   view.innerHTML = s.html;
   if (s.bind) s.bind(view);
   view.scrollTop = keepScroll === true ? top : 0;
-  const cur = TAB_OF[name] || 'more';
+  const cur = name === 'hub' ? (arg === 'cars' ? 'cars' : 'more') : name === 'm' ? ({ cars: 'cars', games: 'games' }[(rec.MODS[arg] || {}).hub] || 'more') : (TAB_OF[name] || 'more');
   $('#nav').innerHTML = TABS.map(([h, l, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${svg(ICON[i])}${l}</a>`).join('');
 }
 
 /* ---------- start ---------- */
 (async function start() {
-  rec.init({ esc, svg, ICON, toast, MON, today, shrink });
-  mc.init({ esc, svg, ICON });
+  rec.init({ esc, svg, ICON, toast, MON, today, shrink,
+    stores: async () => { const c = {}; (await expenses()).forEach(e => { c[e.store] = (c[e.store] || 0) + 1; }); const seen = new Set(Object.keys(c).map(x => x.toLowerCase())); return [...Object.keys(c).sort((p, q) => p.localeCompare(q)), ...EXTRA.filter(x => !seen.has(x.toLowerCase()))].sort((p, q) => p.localeCompare(q)); },
+    addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } });
+  mc.init({ esc, svg, ICON, db });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
