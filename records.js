@@ -229,7 +229,7 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => {
       const gone = r.status && r.status !== 'In tank', life = r.added && r.died ? span(r.added, r.died) : '';
-      return { t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: [r.added && 'Added ' + fmt(r.added), r.died && (r.status === 'Died' ? 'Died ' : 'Gone ') + fmt(r.died), r.store].filter(Boolean).join(', '), pill: gone ? { label: r.status === 'Died' && life ? 'Lived ' + life : r.status, cls: r.status === 'Died' ? 'red' : 'amber' } : undefined };
+      return { t: `${r.name}${r.qty !== '' && r.qty != null && r.qty != 1 ? ' x ' + r.qty : ''}`, s: [r.added && 'Added ' + fmt(r.added), r.died && (r.status === 'Died' ? 'Died ' : 'Gone ') + fmt(r.died), r.store].filter(Boolean).join(', '), pill: gone ? { label: r.status === 'Died' && life ? 'Lived ' + life : r.status, cls: r.status === 'Died' ? 'red' : 'amber' } : undefined };
     },
   },
   games: {
@@ -261,7 +261,7 @@ export const MODS = {
     ],
     group: r => r.series || 'Other',
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: r.cond || '', right: r.value !== '' && r.value != null ? 'R ' + Number(r.value).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+    row: r => ({ t: `${r.name}${r.qty !== '' && r.qty != null && r.qty != 1 ? ' x ' + r.qty : ''}`, s: r.cond || '', right: r.value !== '' && r.value != null ? 'R ' + Number(r.value).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
   },
   mcbuilds: {
     title: 'Minecraft builds and places', one: 'build', blurb: 'Your bases, farms and coordinates', back: ['#/games', 'Games'], hub: 'games',
@@ -461,7 +461,8 @@ async function list(key, M) {
     l.sort(M.sort);
     const rowHtml = r => {
       const x = M.row(r, recs, ctx);
-      const main = `<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
+      const ph = (M.fields.find(f => f.k === 'photo') && +r.photo) ? `<span class="lth" data-rid="${+r.photo}"></span>` : '';
+      const main = `${ph}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
       const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
       if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
       if (x.renew) return `<div class="item" style="align-items:center"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><span class="col" style="gap:6px;align-items:flex-end;flex:none">${tail}<button type="button" class="btn ghost" data-renew="${r.id}" style="min-height:36px;padding:0 12px;width:auto">Renewed</button></span></div>`;
@@ -474,6 +475,8 @@ async function list(key, M) {
       out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2>${M.ginfo ? `<span class="s" style="margin-top:-4px">${esc(M.ginfo(g[n]))}</span>` : ''}<div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
     } else out = `<div class="list">${l.map(rowHtml).join('')}</div>`;
     $('#rl', root).innerHTML = out;
+    TH.forEach(u => URL.revokeObjectURL(u)); TH = [];
+    root.querySelectorAll('.lth[data-rid]').forEach(async el => { try { const b = await db.get('receipts', +el.dataset.rid); const bl = b && (b.blob || b.data || b); if (bl instanceof Blob && bl.type.startsWith('image/')) { const u = URL.createObjectURL(bl); TH.push(u); el.style.backgroundImage = `url(${u})`; el.classList.add('on'); } } catch (e) {} });
   }
   const $ = (s, r) => r.querySelector(s);
   return { html, bind(root) {
@@ -490,7 +493,7 @@ async function list(key, M) {
     const f = $('#flt', root); if (f) f.addEventListener('change', () => { FLT[key] = f.value; draw(root); });
   } };
 }
-let WMODE = 'used';
+let WMODE = 'used', TH = [];
 function drawWs(root, recs) {
   const box = root.querySelector('#ws'); if (!box) return;
   box.innerHTML = summary(recs, WMODE);

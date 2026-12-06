@@ -92,3 +92,6 @@ textarea{width:100%;min-height:84px;border:1px solid var(--field);border-radius:
 .dtw .dtt.bad{border-color:#E0605A}
 .dtw .dtb{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--grey);display:flex;align-items:center;justify-content:center;padding:0}
 #view .dtw input.dtn[type=date]{position:absolute;right:0;bottom:0;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;pointer-events:none}
+.mct{flex:none;width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;line-height:1}
+.lth{flex:none;width:46px;height:46px;border-radius:10px;background:#ffffff10 center/cover no-repeat;border:1px solid var(--line)}
+.item .mct{margin-right:2px}

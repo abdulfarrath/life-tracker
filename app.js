@@ -5,7 +5,7 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
-const BUILD = 38;  // matches VERSION in sw.js
+const BUILD = 39;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -405,10 +405,10 @@ async function Hub(name) {
 }
 async function Games() {
   const cnt = await rec.counts();
-  const it = (href, t, s, n) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
+  const it = (href, t, s, n, e) => `<a class="item" href="${href}">${e ? `<span class="mct">${e}</span>` : ''}<span class="col"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
-    <div class="list">${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games)}${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables)}</div>
-    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}${it('#/mc/dyes', 'Dyes', 'How to make every colour')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it')}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}</div></div>` };
+    <div class="list">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables, '\u{1F0CF}')}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games, '\u{1F3AE}')}</div>
+    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds, '\u{1F3E0}')}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner, '\u{1F525}')}${it('#/mc/dyes', 'Dyes', 'How to make every colour', 0, '\u{1F3A8}')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item', 0, '\u2728')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it', 0, '\u{1F356}')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect', 0, '\u{1F4BF}')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore', 0, '\u26CF\uFE0F')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds', 0, '\u{1F48E}')}</div></div>` };
 }
 
 /* ---------- Import ---------- */
