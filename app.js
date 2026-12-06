@@ -5,7 +5,7 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
-const BUILD = 37;  // matches VERSION in sw.js
+const BUILD = 38;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -459,10 +459,10 @@ async function ImportScreen() {
   const GEN_SKIP = ['appliances', 'water'];
   const KINDS = [['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])];
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
-  const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint') : []);
+  const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);
   const genericMap = (headers, M) => {
     const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set();
-    for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint')) {
+    for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect')) {
       let hit = -1;
       for (const n of [f.l.toLowerCase(), f.k.toLowerCase(), ...(f.syn || [])]) { const i = h.findIndex((x, j) => x === n && !used.has(j)); if (i >= 0) { hit = i; break; } }
       map[f.k] = hit; if (hit >= 0) used.add(hit);

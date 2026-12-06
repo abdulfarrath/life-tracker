@@ -50,7 +50,7 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
 - **Water tests**: per tank, newest first: pH, temperature, ammonia, nitrite, nitrate, GH and KH. A red badge shows when ammonia or nitrite is above zero.
 - **Tank maintenance**: water changes (with the percentage), filter cleans and so on, with an optional next due date. The badge turns amber 3 days before and red when overdue.
-- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank. **Search Google** and **Google Images** open the results for the name in your browser (save a picture from there and choose it under Photo). **Look up on Wikipedia** lists the matching articles: tap the right one to fill in a photo, a short description and the link. You can replace the photo from your gallery or camera.
+- **Fish and plants**: per tank, with the type (fish, plant, invertebrate, coral), how many, status (In tank, Died, Moved, Sold), date added and date died (both optional, and the list shows how long a fish lived), price, store, photo and notes. Each tank heading shows the total, for example "12 fish, 3 plants in the tank", and the tank list shows the fish count. If some of a group die, open the entry, use **Did one die?**, enter how many and the date, and the dead ones are split off into their own record. The **Water and care** section holds temperature, pH, hardness, adult size and lifespan as separate boxes. **Search Google** and **Google Images** open the results in your browser. **Look up on Wikipedia** lists matching articles with a thumbnail: tap the right one to fill in the photo, description, link and any water details it can find in the article. If you found the fish on Google instead, paste the description into About and tap **Fill the water details from the text above**, or type the details in yourself.
 
 **Games** (bottom bar)
 - **My games**: platform, status (Playing, Finished, Backlog, Wishlist), where and when bought, price, cover photo and notes.
@@ -112,8 +112,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v37`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v38`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v38`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v39`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

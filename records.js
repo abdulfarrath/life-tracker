@@ -6,6 +6,19 @@ export const init = h => { H = h; };
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return iso(d); };
+// best-effort: find water and care numbers in a piece of text
+function parseCare(t) {
+  const o = {}, n = x => parseFloat(x), r1 = x => Math.round(x * 10) / 10; let m;
+  if ((m = t.match(/(\d{2}(?:\.\d)?)\s*(?:–|-|—|to)\s*(\d{2}(?:\.\d)?)\s*(?:°|º|degrees)?\s*C\b/)) && n(m[1]) >= 5 && n(m[2]) <= 40) { o.tmin = n(m[1]); o.tmax = n(m[2]); }
+  else if ((m = t.match(/(\d{2,3})\s*(?:–|-|—|to)\s*(\d{2,3})\s*(?:°|º)?\s*F\b/))) { o.tmin = r1((n(m[1]) - 32) * 5 / 9); o.tmax = r1((n(m[2]) - 32) * 5 / 9); }
+  if ((m = t.match(/pH[^0-9]{0,40}(\d(?:\.\d)?)\s*(?:–|-|—|to)\s*(\d{1,2}(?:\.\d)?)/i)) && n(m[1]) <= n(m[2]) && n(m[2]) <= 14) { o.phmin = n(m[1]); o.phmax = n(m[2]); }
+  if ((m = t.match(/(\d{1,2})\s*(?:–|-|—|to)\s*(\d{1,2})\s*°?\s*(?:dGH|dH|GH)/i))) { o.ghmin = n(m[1]); o.ghmax = n(m[2]); }
+  if ((m = t.match(/(?:up to|reach(?:es|ing)?|grow(?:s|ing)? to|length of|maximum (?:size|length)(?: of)?|adult size[^.\d]{0,10})[^.\d]{0,25}(\d+(?:\.\d+)?)\s*(cm|centimet\w*|mm|millimet\w*|in\b|inch\w*)/i))) { const u = m[2].toLowerCase(); o.size = r1(u.startsWith('c') ? n(m[1]) : u.startsWith('m') ? n(m[1]) / 10 : n(m[1]) * 2.54); }
+  if ((m = t.match(/(?:lifespan|life span|life expectancy|lives? (?:for|up to)|live (?:up to|for|about))[^.\d]{0,40}(\d+)(?:\s*(?:–|-|—|to)\s*(\d+))?\s*years/i))) o.life = n(m[2] || m[1]);
+  return o;
+}
+// how long between two ISO dates, in words
+const span = (a, b) => { const d = Math.round((new Date(b) - new Date(a)) / 864e5); if (!(d >= 0)) return ''; if (d < 60) return d + ' day' + (d === 1 ? '' : 's'); if (d < 730) { const m = Math.round(d / 30.4); return m + ' month' + (m === 1 ? '' : 's'); } const y = Math.floor(d / 365), m = Math.round((d - y * 365) / 30.4); return y + ' year' + (y === 1 ? '' : 's') + (m ? ' ' + m + ' month' + (m === 1 ? '' : 's') : ''); };
 const fmt = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };  // dd/MM/yyyy
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 
@@ -140,7 +153,7 @@ export const MODS = {
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: r.name, s: [r.kind, r.litres !== '' && r.litres != null ? r.litres + ' L' : '', r.place].filter(Boolean).join(', ') }),
+    row: (r, recs, ctx) => { const n = (ctx || []).filter(x => x.mod === 'fish' && x.tank === r.name && (x.status || 'In tank') === 'In tank' && (x.kind || 'Fish') === 'Fish').reduce((a, x) => a + (+x.qty || 1), 0); return { t: r.name, s: [r.kind, r.litres !== '' && r.litres != null ? r.litres + ' L' : '', r.place, n ? n + ' fish' : ''].filter(Boolean).join(', ') }; },
   },
   tankwater: {
     title: 'Water tests', one: 'water test', blurb: 'pH, ammonia, nitrite, nitrate and temperature', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
@@ -185,20 +198,39 @@ export const MODS = {
     fields: [
       { k: 'tank', l: 'Tank', t: 'combo', req: 1, src: 'tanks:name', ph: 'Which tank' },
       { k: 'name', l: 'Fish or plant', t: 'combo', req: 1, ph: 'e.g. Neon tetra' },
+      { k: 'kind', l: 'Type', t: 'combo', def: 'Fish', sug: ['Fish', 'Plant', 'Invertebrate', 'Coral'] },
       { k: 'qty', l: 'How many', t: 'number', def: '1' },
       { k: 'status', l: 'Status', t: 'combo', def: 'In tank', sug: ['In tank', 'Died', 'Moved', 'Sold'] },
-      { k: 'added', l: 'Date added', t: 'date', def: 'today' },
+      { k: 'added', l: 'Date added (if you know it)', t: 'date', syn: ['date added', 'added'] },
+      { k: 'died', l: 'Date it died, moved or was sold', t: 'date', syn: ['date died', 'died', 'date of death', 'date gone'] },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
-      { k: 'info', l: 'About this fish or plant (from the internet)', t: 'long' },
+      { k: 'info', l: 'About this fish or plant', t: 'long' },
       { k: 'link', l: 'Source link', t: 'text' },
+      { k: 'sect', l: 'Water and care', t: 'sect' },
+      { k: 'tmin', l: 'Temperature from (C)', t: 'number' },
+      { k: 'tmax', l: 'Temperature to (C)', t: 'number' },
+      { k: 'phmin', l: 'pH from', t: 'number' },
+      { k: 'phmax', l: 'pH to', t: 'number' },
+      { k: 'ghmin', l: 'Hardness from (dGH)', t: 'number' },
+      { k: 'ghmax', l: 'Hardness to (dGH)', t: 'number' },
+      { k: 'size', l: 'Adult size (cm)', t: 'number' },
+      { k: 'life', l: 'Lifespan (years)', t: 'number' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     filter: { label: 'Show', opts: [['all', 'All'], ['in', 'In tank'], ['gone', 'Died, moved or sold']], test: (r, v) => v === 'all' || ((r.status || 'In tank') === 'In tank') === (v === 'in') },
     group: r => r.tank,
+    ginfo: rows => {
+      const live = rows.filter(r => (r.status || 'In tank') === 'In tank'), n = k => live.filter(r => (r.kind || 'Fish') === k).reduce((a, r) => a + (+r.qty || 1), 0);
+      const p = [n('Fish') && n('Fish') + ' fish', n('Plant') && n('Plant') + ' plant' + (n('Plant') === 1 ? '' : 's'), n('Invertebrate') && n('Invertebrate') + ' invertebrates', n('Coral') && n('Coral') + ' coral'].filter(Boolean);
+      return p.length ? p.join(', ') + ' in the tank' : 'Nothing in the tank';
+    },
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: [r.added && 'Added ' + fmt(r.added), r.store].filter(Boolean).join(', '), pill: r.status && r.status !== 'In tank' ? { label: r.status, cls: r.status === 'Died' ? 'red' : 'amber' } : undefined }),
+    row: r => {
+      const gone = r.status && r.status !== 'In tank', life = r.added && r.died ? span(r.added, r.died) : '';
+      return { t: `${r.qty !== '' && r.qty != null && r.qty != 1 ? r.qty + ' x ' : ''}${r.name}`, s: [r.added && 'Added ' + fmt(r.added), r.died && (r.status === 'Died' ? 'Died ' : 'Gone ') + fmt(r.died), r.store].filter(Boolean).join(', '), pill: gone ? { label: r.status === 'Died' && life ? 'Lived ' + life : r.status, cls: r.status === 'Died' ? 'red' : 'amber' } : undefined };
+    },
   },
   games: {
     title: 'My games', one: 'game', blurb: 'What you own and what you are playing', back: ['#/games', 'Games'], hub: 'games',
@@ -413,7 +445,7 @@ export async function screen(key, arg) {
 
 /* ---------- list ---------- */
 async function list(key, M) {
-  const recs = await all(key);
+  const recs = await all(key), ctx = await db.getAll('records');
   const { esc, svg, ICON } = H;
   const html = `
     <div class="head"><div class="col"><span class="sub">${recs.length} saved</span><h1>${esc(M.title)}</h1></div>
@@ -428,7 +460,7 @@ async function list(key, M) {
     let l = recs.filter(r => (!q || Object.values(r).join(' ').toLowerCase().includes(q)) && (!M.filter || M.filter.test(r, fv)));
     l.sort(M.sort);
     const rowHtml = r => {
-      const x = M.row(r, recs);
+      const x = M.row(r, recs, ctx);
       const main = `<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
       const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
       if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
@@ -439,7 +471,7 @@ async function list(key, M) {
     if (!l.length) out = `<div class="list"><div class="empty">${recs.length ? 'Nothing matches.' : 'Nothing saved yet. Tap + to add a ' + esc(M.one) + '.'}</div></div>`;
     else if (M.group) {
       const g = {}; l.forEach(r => (g[M.group(r)] = g[M.group(r)] || []).push(r));
-      out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2><div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
+      out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2>${M.ginfo ? `<span class="s" style="margin-top:-4px">${esc(M.ginfo(g[n]))}</span>` : ''}<div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
     } else out = `<div class="list">${l.map(rowHtml).join('')}</div>`;
     $('#rl', root).innerHTML = out;
   }
@@ -516,6 +548,7 @@ async function form(key, M, arg) {
     const id = 'f_' + f.k, val = v[f.k] ?? '';
     const lab = `<label class="f" for="${id}"><span>${esc(f.l)}${f.req ? '' : ' <span style="opacity:.6">(optional)</span>'}</span></label>`;
     switch (f.t) {
+      case 'sect': return `<h2 style="margin-top:10px">${esc(f.l)}</h2>`;
       case 'long': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" rows="3">${esc(val)}</textarea></div>`;
       case 'date': return `<div class="col" style="gap:6px">${lab}<input type="date" id="${id}" value="${esc(val)}"></div>`;
       case 'number': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}"></div>`;
@@ -547,15 +580,22 @@ async function form(key, M, arg) {
     const box = root.querySelector('#form');
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
-      ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + (key === 'fish' && f.k === 'name' ? `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="gsearch" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Search Google</a><a class="btn ghost" id="gimages" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a></div><button type="button" class="btn ghost" id="lookup">Look up on Wikipedia</button><span class="note" id="lkmsg">Search Google opens the results in your browser. To use a picture from there, press and hold it, save it, then choose it under Photo. Wikipedia can fill in a photo and description for you.</span><div class="list" id="lkres"></div></div>` : '')).join('')}
+      ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + fishExtra(f)).join('')}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
       ${editing ? '<button type="button" class="btn danger" id="del">Delete</button>' : ''}`;
     bind(box);
   }
+  function fishExtra(f) {
+    if (key !== 'fish') return '';
+    if (f.k === 'name') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="gsearch" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Search Google</a><a class="btn ghost" id="gimages" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a></div><button type="button" class="btn ghost" id="lookup">Look up on Wikipedia</button><span class="note" id="lkmsg">Search Google opens the results in your browser. To use a picture from there, press and hold it, save it, then choose it under Photo. Wikipedia can fill in a photo and description for you.</span><div class="list" id="lkres"></div></div>`;
+    if (f.k === 'died' && editing && (v.status || 'In tank') === 'In tank') return `<div class="card" style="gap:8px"><span class="sub">Did one die?</span><span class="note">This splits the dead ones off into their own record with a date, so you can see how long they lived. Save any other changes first.</span><div class="row" style="gap:8px"><label class="f" style="flex:0 0 96px">How many<input type="text" inputmode="numeric" id="dn" value="1"></label><label class="f" style="flex:1">Date<input type="date" id="dd" value="${H.today()}"></label></div><button type="button" class="btn ghost" id="dsplit">Record the death</button></div>`;
+    if (f.k === 'link') return `<button type="button" class="btn ghost" id="parsecare">Fill the water details from the text above</button><span class="note">Found it on Google? Copy the description from the page, paste it into About above, then tap this. It looks for temperature, pH, hardness, size and lifespan. You can also type them in below.</span>`;
+    return '';
+  }
   const grab = box => M.fields.forEach(f => {
-    if (f.t === 'file') return;
+    if (f.t === 'file' || f.t === 'sect') return;
     if (f.t === 'items') { v[f.k] = [...box.querySelectorAll('[data-it]')].map(r => ({ d: r.querySelector('.it-d').value.trim(), k: r.querySelector('.it-k').value, a: r.querySelector('.it-a').value.trim() })); return; } const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
   function bind(box) {
     const redraw = () => { grab(box); draw(document); };
@@ -570,29 +610,45 @@ async function form(key, M, arg) {
       grab(box); const q = (v.name || '').trim(), msg = box.querySelector('#lkmsg'), res = box.querySelector('#lkres');
       if (!q) { toast('Type the fish or plant name first'); return; }
       lk.disabled = true; msg.textContent = 'Looking up ' + q + '...'; res.innerHTML = '';
-      const api = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=5&format=json&origin=*&srsearch=';
+      const api = 'https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=6&prop=pageimages%7Cextracts&piprop=thumbnail&pithumbsize=120&exintro=1&explaintext=1&exsentences=1&exlimit=6&format=json&origin=*&gsrsearch=';
       try {
         const seen = new Set(), hits = [];
-        for (const term of [q + ' aquarium fish', q]) for (const h of (await (await fetch(api + encodeURIComponent(term))).json()).query.search) if (!seen.has(h.title)) { seen.add(h.title); hits.push(h); }
+        for (const term of [q + ' aquarium fish', q]) {
+          const pg = ((await (await fetch(api + encodeURIComponent(term))).json()).query || {}).pages || {};
+          for (const h of Object.values(pg).sort((a, b) => a.index - b.index)) if (!seen.has(h.title)) { seen.add(h.title); hits.push(h); }
+        }
         lk.disabled = false;
-        if (!hits.length) { msg.textContent = 'Wikipedia has nothing for that name. Try Search Google or Google Images above, then save a picture from there.'; return; }
+        if (!hits.length) { msg.textContent = 'Wikipedia has nothing for that name. Try Search Google or Google Images above, then type the details in below.'; return; }
         msg.textContent = 'Tap the one that matches. If none do, use Search Google above.';
-        const strip = t => String(t).replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-        res.innerHTML = hits.slice(0, 6).map((h, n) => `<button type="button" class="item" data-hit="${n}" style="text-align:left;width:100%"><span class="col"><span class="t">${esc(h.title)}</span><span class="s">${esc(strip(h.snippet).slice(0, 90))}</span></span></button>`).join('');
+        res.innerHTML = hits.slice(0, 6).map((h, n) => `<button type="button" class="item" data-hit="${n}" style="text-align:left;width:100%;gap:12px;align-items:center">${h.thumbnail ? `<img src="${esc(h.thumbnail.source)}" alt="" style="flex:none;width:56px;height:56px;border-radius:10px;object-fit:cover">` : '<span style="flex:none;width:56px;height:56px;border-radius:10px;background:var(--field)"></span>'}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(h.title)}</span><span class="s">${esc((h.extract || '').slice(0, 90))}</span></span></button>`).join('');
         res.querySelectorAll('[data-hit]').forEach(b => b.addEventListener('click', async () => {
           const hit = hits[+b.dataset.hit]; res.querySelectorAll('button').forEach(x => { x.disabled = true; });
           try {
             const sm = await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hit.title.replace(/ /g, '_')))).json();
+            let care = {};
+            try { const fp = ((await (await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles=' + encodeURIComponent(hit.title))).json()).query || {}).pages || {}; care = parseCare(Object.values(fp).map(p => p.extract || '').join(' ')); } catch (e) {}
             grab(box); if (sm.extract) v.info = sm.extract;
             v.link = (sm.content_urls && sm.content_urls.desktop && sm.content_urls.desktop.page) || v.link || '';
+            let found = 0; for (const [k, x] of Object.entries(care)) if (v[k] === '' || v[k] == null) { v[k] = x; found++; }
             let gotPic = false;
             if (sm.thumbnail && sm.thumbnail.source && !pend.photo && !(v.photo && files.photo)) {
               try { const bl = await (await fetch(sm.thumbnail.source)).blob(); if ((bl.type || '').startsWith('image/')) { pend.photo = new File([bl], q + '.jpg', { type: bl.type }); v._rm_photo = false; gotPic = true; } } catch (e) {}
             }
-            draw(document); toast('Added: ' + sm.title + (gotPic ? '' : ' (no photo found)'));
+            draw(document); toast('Added: ' + sm.title + (gotPic ? '' : ', no photo') + (found ? ', ' + found + ' care detail' + (found === 1 ? '' : 's') + ' found' : ', no water details found'));
           } catch (e) { res.querySelectorAll('button').forEach(x => { x.disabled = false; }); msg.textContent = 'Could not load that page. Check your internet connection.'; }
         }));
       } catch (e) { lk.disabled = false; msg.textContent = 'Could not reach Wikipedia. Check your internet connection, or use Search Google above.'; }
+    });
+    const pc = box.querySelector('#parsecare'); if (pc) pc.addEventListener('click', () => {
+      grab(box); const care = parseCare([v.info, v.notes].filter(Boolean).join(' ')); let found = 0;
+      for (const [k, x] of Object.entries(care)) if (v[k] === '' || v[k] == null) { v[k] = x; found++; }
+      draw(document); toast(found ? found + ' detail' + (found === 1 ? '' : 's') + ' filled in. Please check them' : 'No temperature, pH, hardness, size or lifespan found in that text');
+    });
+    const ds = box.querySelector('#dsplit'); if (ds) ds.addEventListener('click', async () => {
+      const n = Math.max(1, parseInt(box.querySelector('#dn').value) || 1), d = box.querySelector('#dd').value || H.today(), q = +editing.qty || 1;
+      if (n >= q) { editing.status = 'Died'; editing.died = d; await db.put('records', editing); }
+      else { const c = { ...editing, qty: n, status: 'Died', died: d }; delete c.id; delete c.photo; await db.add('records', c); editing.qty = q - n; await db.put('records', editing); }
+      toast(n >= q ? 'Recorded' : n + ' died, ' + (q - n) + ' still in the tank'); location.hash = '#/m/fish';
     });
     const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
@@ -617,7 +673,7 @@ async function form(key, M, arg) {
       for (const f of M.fields) if (f.req && !String(v[f.k] ?? '').trim()) { toast(`Fill in: ${f.l}`); box.querySelector('#f_' + f.k)?.focus(); return; }
       const rec = { mod: key };
       for (const f of M.fields) {
-        if (f.t === 'file') continue;
+        if (f.t === 'file' || f.t === 'sect') continue;
         if (f.t === 'items') {
           rec[f.k] = [];
           for (const x of (v[f.k] || [])) {
