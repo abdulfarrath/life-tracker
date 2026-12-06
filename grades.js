@@ -7,8 +7,8 @@ export const init = h => { H = h; };
 const GR = ['RR', 'R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
 const gl = g => 'Grade ' + g;
 const ACATS = ['Test', 'Exam', 'Assignment', 'Project', 'Practical', 'Oral', 'Classwork'];
-const short = s => { const [, m, d] = s.split('-'); return `${+d} ${H.MON[m - 1]}`; };
-const full = s => `${short(s)} ${s.slice(0, 4)}`;
+const short = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };  // dd/MM/yyyy
+const full = s => short(s);
 const daysTo = s => Math.round((new Date(s + 'T00:00:00') - new Date(H.today() + 'T00:00:00')) / 864e5);
 const num = v => String(Math.round(v * 10) / 10);
 const pc = v => (v == null ? '-' : num(v) + '%');

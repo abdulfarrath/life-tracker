@@ -6,7 +6,7 @@ export const init = h => { H = h; };
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return iso(d); };
-const fmt = s => { const [y, m, d] = s.split('-'); return `${+d} ${H.MON[m - 1]} ${y}`; };
+const fmt = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };  // dd/MM/yyyy
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 
 export const MODS = {
@@ -547,8 +547,7 @@ async function form(key, M, arg) {
     const box = root.querySelector('#form');
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
-      ${M.fields.filter(f => !f.legacy || v[f.k]).map(field).join('')}
-      ${key === 'fish' ? '<button type="button" class="btn ghost" id="lookup">Look up the name on the internet</button><span class="note" id="lkmsg">Fills in a photo and a description from Wikipedia. You can still replace the photo from your gallery or camera.</span>' : ''}
+      ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + (key === 'fish' && f.k === 'name' ? `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="gsearch" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Search Google</a><a class="btn ghost" id="gimages" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a></div><button type="button" class="btn ghost" id="lookup">Look up on Wikipedia</button><span class="note" id="lkmsg">Search Google opens the results in your browser. To use a picture from there, press and hold it, save it, then choose it under Photo. Wikipedia can fill in a photo and description for you.</span><div class="list" id="lkres"></div></div>` : '')).join('')}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
@@ -564,24 +563,36 @@ async function form(key, M, arg) {
     box.querySelectorAll('.it-a').forEach(i => i.addEventListener('input', tot)); tot();
     box.querySelectorAll('[data-itadd]').forEach(b => b.addEventListener('click', () => { grab(box); (v[b.dataset.itadd] = v[b.dataset.itadd] || []).push({ d: '', k: 'Part', a: '' }); draw(document); setTimeout(() => { const l = document.querySelectorAll('.it-d'); l[l.length - 1]?.focus(); }, 0); }));
     box.querySelectorAll('[data-itrm]').forEach(b => b.addEventListener('click', () => { grab(box); const f = M.fields.find(f => f.t === 'items'); v[f.k].splice(+b.dataset.itrm, 1); draw(document); }));
+    const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
+    const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });
+    const gi = box.querySelector('#gimages'); if (gi) gi.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' aquarium'); });
     const lk = box.querySelector('#lookup'); if (lk) lk.addEventListener('click', async () => {
-      grab(box); const q = (v.name || '').trim(), msg = box.querySelector('#lkmsg');
+      grab(box); const q = (v.name || '').trim(), msg = box.querySelector('#lkmsg'), res = box.querySelector('#lkres');
       if (!q) { toast('Type the fish or plant name first'); return; }
-      lk.disabled = true; msg.textContent = 'Looking up ' + q + '...';
+      lk.disabled = true; msg.textContent = 'Looking up ' + q + '...'; res.innerHTML = '';
+      const api = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=5&format=json&origin=*&srsearch=';
       try {
-        const api = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=';
-        let hit = (await (await fetch(api + encodeURIComponent(q + ' aquarium'))).json()).query.search[0];
-        if (!hit) hit = (await (await fetch(api + encodeURIComponent(q))).json()).query.search[0];
-        if (!hit) throw new Error('none');
-        const sm = await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hit.title.replace(/ /g, '_')))).json();
-        if (sm.extract) v.info = sm.extract;
-        v.link = (sm.content_urls && sm.content_urls.desktop && sm.content_urls.desktop.page) || v.link || '';
-        let gotPic = false;
-        if (sm.thumbnail && sm.thumbnail.source && !pend.photo && !(v.photo && files.photo)) {
-          try { const b = await (await fetch(sm.thumbnail.source)).blob(); if ((b.type || '').startsWith('image/')) { pend.photo = new File([b], q + '.jpg', { type: b.type }); v._rm_photo = false; gotPic = true; } } catch (e) {}
-        }
-        draw(document); toast('Found: ' + sm.title + (gotPic ? '' : ' (no photo added)'));
-      } catch (e) { lk.disabled = false; msg.textContent = 'Could not find that online. Check the name and your internet connection.'; }
+        const seen = new Set(), hits = [];
+        for (const term of [q + ' aquarium fish', q]) for (const h of (await (await fetch(api + encodeURIComponent(term))).json()).query.search) if (!seen.has(h.title)) { seen.add(h.title); hits.push(h); }
+        lk.disabled = false;
+        if (!hits.length) { msg.textContent = 'Wikipedia has nothing for that name. Try Search Google or Google Images above, then save a picture from there.'; return; }
+        msg.textContent = 'Tap the one that matches. If none do, use Search Google above.';
+        const strip = t => String(t).replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+        res.innerHTML = hits.slice(0, 6).map((h, n) => `<button type="button" class="item" data-hit="${n}" style="text-align:left;width:100%"><span class="col"><span class="t">${esc(h.title)}</span><span class="s">${esc(strip(h.snippet).slice(0, 90))}</span></span></button>`).join('');
+        res.querySelectorAll('[data-hit]').forEach(b => b.addEventListener('click', async () => {
+          const hit = hits[+b.dataset.hit]; res.querySelectorAll('button').forEach(x => { x.disabled = true; });
+          try {
+            const sm = await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hit.title.replace(/ /g, '_')))).json();
+            grab(box); if (sm.extract) v.info = sm.extract;
+            v.link = (sm.content_urls && sm.content_urls.desktop && sm.content_urls.desktop.page) || v.link || '';
+            let gotPic = false;
+            if (sm.thumbnail && sm.thumbnail.source && !pend.photo && !(v.photo && files.photo)) {
+              try { const bl = await (await fetch(sm.thumbnail.source)).blob(); if ((bl.type || '').startsWith('image/')) { pend.photo = new File([bl], q + '.jpg', { type: bl.type }); v._rm_photo = false; gotPic = true; } } catch (e) {}
+            }
+            draw(document); toast('Added: ' + sm.title + (gotPic ? '' : ' (no photo found)'));
+          } catch (e) { res.querySelectorAll('button').forEach(x => { x.disabled = false; }); msg.textContent = 'Could not load that page. Check your internet connection.'; }
+        }));
+      } catch (e) { lk.disabled = false; msg.textContent = 'Could not reach Wikipedia. Check your internet connection, or use Search Google above.'; }
     });
     const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {

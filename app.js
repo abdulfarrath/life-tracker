@@ -5,15 +5,46 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
-const BUILD = 36;  // matches VERSION in sw.js
+const BUILD = 37;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
 const loadPeriods = async () => { EXTRA = await db.getSetting('extraStores', []); STORECATS = await db.getSetting('storeCats', {}); PAYDAY = await db.getSetting('payday', 1); PERIODS = await db.getSetting('periods', []); };
 const curP = () => per.periodFor(today(), PAYDAY, PERIODS);
 const prevP = p => per.previous(p, PAYDAY, PERIODS);
-const short = s => { const [y, m, d] = s.split('-'); return `${+d} ${MON[m - 1]}`; };
+const short = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };  // dd/MM/yyyy
 const rangeLabel = p => `${short(p.start)} to ${short(p.end)}`;
+
+/* ---------- dates are typed and shown as dd/MM/yyyy ---------- */
+const toDMY = iso => /^\d{4}-\d\d-\d\d$/.test(iso || '') ? `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+function enhanceDates(root) {
+  root.querySelectorAll('input[type=date]:not([data-dt])').forEach(n => {
+    n.dataset.dt = '1';
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    const wrap = document.createElement('span'); wrap.className = 'dtw';
+    const txt = document.createElement('input'); txt.type = 'text'; txt.className = 'dtt'; txt.inputMode = 'numeric'; txt.placeholder = 'dd/mm/yyyy'; txt.maxLength = 10; txt.autocomplete = 'off';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'dtb'; btn.setAttribute('aria-label', 'Pick from a calendar');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>';
+    n.before(wrap); wrap.append(txt, btn, n); n.classList.add('dtn'); n.tabIndex = -1;
+    const show = () => { txt.value = toDMY(desc.get.call(n)); txt.classList.remove('bad'); };
+    Object.defineProperty(n, 'value', { get() { return desc.get.call(n); }, set(v) { desc.set.call(n, v); show(); }, configurable: true });
+    show();
+    const fire = () => { n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); };
+    txt.addEventListener('input', () => {
+      const d = txt.value.replace(/\D/g, '').slice(0, 8);
+      txt.value = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
+      if (!d) { txt.classList.remove('bad'); if (desc.get.call(n)) { desc.set.call(n, ''); fire(); } return; }
+      if (d.length < 8) { txt.classList.remove('bad'); return; }
+      const dd = +d.slice(0, 2), mm = +d.slice(2, 4), yy = +d.slice(4), t = new Date(yy, mm - 1, dd);
+      if (t.getFullYear() === yy && t.getMonth() === mm - 1 && t.getDate() === dd) { txt.classList.remove('bad'); desc.set.call(n, `${d.slice(4)}-${d.slice(2, 4)}-${d.slice(0, 2)}`); fire(); }
+      else txt.classList.add('bad');
+    });
+    txt.addEventListener('blur', () => { if (txt.value !== toDMY(desc.get.call(n)) && txt.value.length !== 0 && !txt.classList.contains('bad') && txt.value.length < 10) show(); });
+    n.addEventListener('change', () => { txt.value = toDMY(desc.get.call(n)); txt.classList.remove('bad'); });
+    btn.addEventListener('click', () => { try { n.showPicker ? n.showPicker() : n.click(); } catch (e) { n.focus(); n.click(); } });
+  });
+}
+function watchDates() { enhanceDates(document.body); new MutationObserver(() => enhanceDates(document.body)).observe(document.body, { childList: true, subtree: true }); }
 
 /* ---------- helpers ---------- */
 let CATS = ['Groceries', 'Fuel', 'Kids', 'Home', 'Eating out', 'Medical'];
@@ -35,7 +66,7 @@ const dayLabel = s => {
   if (s === today()) return 'Today';
   if (s === addDays(today(), -1)) return 'Yesterday';
   const [y, m, d] = s.split('-');
-  return `${+d} ${MON[m - 1]}` + (y !== String(new Date().getFullYear()) ? ' ' + y : '');
+  return `${d}/${m}/${y}`;
 };
 const svg = (p, s = 24, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ICON = {
@@ -864,7 +895,7 @@ async function Backup() {
   const last = await db.getSetting('lastBackup', null);
   return { html: `
     <div class="col"><a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Backup</h1></div>
-    <div class="card"><span class="sub">Last backup</span><span class="big" style="font-size:22px">${last ? new Date(last).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'}</span><span class="sub">${n} expense${n === 1 ? '' : 's'} saved on this phone</span></div>
+    <div class="card"><span class="sub">Last backup</span><span class="big" style="font-size:22px">${last ? (t => `${String(t.getDate()).padStart(2, '0')}/${String(t.getMonth() + 1).padStart(2, '0')}/${t.getFullYear()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`)(new Date(last)) : 'Never'}</span><span class="sub">${n} expense${n === 1 ? '' : 's'} saved on this phone</span></div>
     <button class="btn big" id="bk">Back up now</button>
     <p class="note">This makes one file with everything, receipts included. On the share screen that opens, choose <b>Drive</b> to save it to your Google Drive. If no share screen opens, the file downloads to your phone instead.</p>
     <div class="card"><h2>Restore</h2><span class="note">Choose a backup file. This replaces everything currently in the app.</span>
@@ -1000,6 +1031,7 @@ async function render(keepScroll) {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   CATS = await db.getSetting('cats', CATS);
   await loadPeriods();
+  watchDates();
   if (await lock.isEnabled()) await showLock();
   window.addEventListener('hashchange', () => render());
   render();

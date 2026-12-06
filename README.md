@@ -8,6 +8,8 @@ All data stays on the phone, in the browser's storage. Nothing is sent anywhere.
 
 Bottom bar: Home, Spend, Cars, Games, More.
 
+All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the digits and the slashes appear, or tap the calendar button next to a date box. Dates in the import templates can be written the same way.
+
 **Home**
 - This month's spending against your budget, the top category and an Add expense button.
 - **Needs attention** (only when something is due): a car licence disc expiring within 30 days, a car service due within 30 days, a tank job due within 3 days or overdue, a school important date in the next 14 days, and a reminder when the last water reading is 4 weeks old or more. Tap an item to open it.
@@ -48,7 +50,7 @@ Bottom bar: Home, Spend, Cars, Games, More.
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
 - **Water tests**: per tank, newest first: pH, temperature, ammonia, nitrite, nitrate, GH and KH. A red badge shows when ammonia or nitrite is above zero.
 - **Tank maintenance**: water changes (with the percentage), filter cleans and so on, with an optional next due date. The badge turns amber 3 days before and red when overdue.
-- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank. The **Look up the name on the internet** button fills in a photo and a short description from Wikipedia (needs internet). You can replace the photo from your gallery or camera.
+- **Fish and plants**: per tank, how many, status (In tank, Died, Moved, Sold), date added, price, store and a photo. A filter shows what is still in the tank. **Search Google** and **Google Images** open the results for the name in your browser (save a picture from there and choose it under Photo). **Look up on Wikipedia** lists the matching articles: tap the right one to fill in a photo, a short description and the link. You can replace the photo from your gallery or camera.
 
 **Games** (bottom bar)
 - **My games**: platform, status (Playing, Finished, Backlog, Wishlist), where and when bought, price, cover photo and notes.
@@ -110,8 +112,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v36`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v37`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v37`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v38`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
