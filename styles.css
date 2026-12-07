@@ -95,3 +95,17 @@ textarea{width:100%;min-height:84px;border:1px solid var(--field);border-radius:
 .mct{flex:none;width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;line-height:1}
 .lth{flex:none;width:46px;height:46px;border-radius:10px;background:#ffffff10 center/cover no-repeat;border:1px solid var(--line)}
 .item .mct{margin-right:2px}
+.nsec{background:var(--card,#1b2421);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.nsec>summary{padding:14px 16px;font-weight:700;cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}
+.nsec>summary::-webkit-details-marker{display:none}
+.nsec>summary::before{content:"\25B8";font-size:14px;opacity:.8;transition:transform .15s}
+.nsec[open]>summary::before{transform:rotate(90deg)}
+.nsec.n2{background:transparent}.nsec.n2>summary{font-weight:600;padding:10px 14px}
+.nin{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.ntx{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.ncode{position:relative;background:#0c1210;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ncode pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;padding-right:52px}
+.ncode .ncp{position:absolute;top:6px;right:8px;padding:4px 6px}
+.nfig{margin:0;display:flex;flex-direction:column;gap:6px}.nfig img{width:100%;border-radius:10px}
+.nbk{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px}
+.ncodein{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}

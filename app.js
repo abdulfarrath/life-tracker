@@ -6,7 +6,8 @@ import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
-const BUILD = 46;  // matches VERSION in sw.js
+import * as nt from './notes.js';
+const BUILD = 47;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -1006,7 +1007,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1029,6 +1030,7 @@ async function render(keepScroll) {
     addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } });
   mc.init({ esc, svg, ICON, db });
   kt.init({ esc, svg, ICON });
+  nt.init({ esc, svg, ICON, db, toast, today, shrink });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
