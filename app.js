@@ -7,7 +7,7 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 48;  // matches VERSION in sw.js
+const BUILD = 49;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];

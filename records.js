@@ -34,6 +34,7 @@ export const MODS = {
       { k: 'bought', l: 'Date bought', t: 'date', def: 'today' },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'months', l: 'Warranty (months)', t: 'number', ph: '24' },
+      { k: 'photo', l: 'Photo of the appliance', t: 'file', accept: 'image/*' },
       { k: 'receipt', l: 'Payment receipt', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'manual', l: 'Manual', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },
@@ -597,6 +598,7 @@ async function form(key, M, arg) {
     bind(box);
   }
   function fishExtra(f) {
+    if (key === 'appliances' && f.k === 'model') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="aimg" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a><a class="btn ghost" id="aman" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Find user manual</a></div><span class="note">These open Google in your browser, searching for the item, brand and model above. To keep a picture, press and hold it, save it, then choose it under Photo of the appliance. For the manual, open the PDF, download it, then choose it under Manual.</span></div>`;
     if (key !== 'fish') return '';
     if (f.k === 'name') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="gsearch" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Search Google</a><a class="btn ghost" id="gimages" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a></div><button type="button" class="btn ghost" id="lookup">Look up on Wikipedia</button><span class="note" id="lkmsg">Search Google opens the results in your browser. To use a picture from there, press and hold it, save it, then choose it under Photo. Wikipedia can fill in a photo and description for you.</span><div class="list" id="lkres"></div></div>`;
     if (f.k === 'died' && editing && (v.status || 'In tank') === 'In tank') return `<div class="card" style="gap:8px"><span class="sub">Did one die?</span><span class="note">This splits the dead ones off into their own record with a date, so you can see how long they lived. Save any other changes first.</span><div class="row" style="gap:8px"><label class="f" style="flex:0 0 96px">How many<input type="text" inputmode="numeric" id="dn" value="1"></label><label class="f" style="flex:1">Date<input type="date" id="dd" value="${H.today()}"></label></div><button type="button" class="btn ghost" id="dsplit">Record the death</button></div>`;
@@ -622,6 +624,9 @@ async function form(key, M, arg) {
       t.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey) return; e.preventDefault(); const c = t.closest('[data-li]'), k = c.dataset.li, i = [...c.querySelectorAll('.li-t')].indexOf(t); grab(box); v[k].splice(i + 1, 0, ''); draw(document); lfocus(k, i + 1); });
     });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
+    const aq = () => ['name', 'brand', 'model'].map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
+    const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the item, brand or model first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); });
+    const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the item, brand or model first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' user manual pdf'); });
     const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });
     const gi = box.querySelector('#gimages'); if (gi) gi.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' aquarium'); });
     const lk = box.querySelector('#lookup'); if (lk) lk.addEventListener('click', async () => {
