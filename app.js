@@ -6,7 +6,7 @@ import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
-const BUILD = 45;  // matches VERSION in sw.js
+const BUILD = 46;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -361,7 +361,7 @@ async function More() {
   const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
-    { t: 'Food', s: 'Recipes and takeaways', href: '#/food', n: sum(['recipes', 'takeaways']) },
+    { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
@@ -398,7 +398,7 @@ async function More() {
 async function Food() {
   const cnt = await rec.counts();
   const item = (k, t, s) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${t}</span><span class="s">${s}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
-  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}</div>
     <div class="col" style="gap:8px"><h2>Kitchen guide</h2><div class="list">${[['conv', 'Measures', 'Cups, spoons, ml and weights, with a converter'], ['oven', 'Oven temperatures', 'Celsius, gas mark and Fahrenheit'], ['cups', 'Cups to grams', 'Flour, sugar, butter and more'], ['subs', 'Substitutions', 'Buttermilk, self-raising flour, eggs'], ['temps', 'Safe cooking temperatures', 'Meat, fish and leftovers']].map(k => `<a class="item" href="#/kitchen/${k[0]}"><span class="col" style="flex:1;min-width:0"><span class="t">${k[1]}</span><span class="s">${k[2]}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>` };
 }
 async function Hub(name) {
@@ -459,7 +459,7 @@ async function ImportScreen() {
   const kidsR = allRecs.filter(x => x.mod === 'kid'), GRADE_LIST = ['RR', 'R', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
-  const GEN_SKIP = ['appliances', 'water'];
+  const GEN_SKIP = ['appliances', 'water', 'notes'];
   const KINDS = [['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])];
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
   const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);

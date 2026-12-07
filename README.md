@@ -44,7 +44,7 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 
 **Food** (More > Food)
 - **Recipes**: name, type (grouped by type), serves, time, a numbered **ingredients** list and a numbered **method** list (tap + Add, or press Enter, to add the next line; Remove deletes a line), where it came from, family favourite, photo and notes.
-- **Takeaways**: place, phone number (tap the phone icon to call), type of food, delivery or collect, what you usually order, last ordered, usual price, website and a menu photo or PDF.
+- **Notes**: a title, date, tag, your text and up to four pictures. The list shows the first picture as a thumbnail, newest first. Tap a note to read it, open its pictures or edit it. Notes are in More.
 
 **More > Aquariums** (opens a page with four lists)
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
@@ -82,7 +82,6 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Car services and repairs | Life-Tracker-carservices-template.xlsx |
 | Car parts | Life-Tracker-carparts-template.xlsx |
 | Recipes | Life-Tracker-recipes-template.xlsx |
-| Takeaways | Life-Tracker-takeaways-template.xlsx |
 | Aquarium tanks | Life-Tracker-tanks-template.xlsx |
 | Water tests | Life-Tracker-tankwater-template.xlsx |
 | Tank maintenance | Life-Tracker-tankmaint-template.xlsx |
@@ -118,8 +117,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v45`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v45`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v46`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v46`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
