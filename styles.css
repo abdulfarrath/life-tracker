@@ -109,3 +109,4 @@ textarea{width:100%;min-height:84px;border:1px solid var(--field);border-radius:
 .nfig{margin:0;display:flex;flex-direction:column;gap:6px}.nfig img{width:100%;border-radius:10px}
 .nbk{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px}
 .ncodein{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.nsec.n2 .nin{padding:0 8px 10px}.nsec.n2>summary{padding:10px 10px}

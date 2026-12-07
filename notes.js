@@ -2,21 +2,23 @@
 // Sections fold up in the viewer, code has a Copy button, pictures open full size.
 let H;
 export const init = h => { H = h; };
-const KINDS = { s1: 'Section', s2: 'Subsection', text: 'Text', code: 'Code', img: 'Picture' };
+const KINDS = { h: 'Heading', text: 'Text', code: 'Code', img: 'Picture' };
+const MAXL = 10;
+const norm = b => { if (b.k === 's1') return { ...b, k: 'h', lv: 1 }; if (b.k === 's2') return { ...b, k: 'h', lv: 2 }; return { ...b }; };
 const TAGS = ['Home', 'Work', 'Ideas', 'Shopping', 'Travel', 'Computer', 'Other'];
 
 const mine = async () => (await H.db.getAll('records')).filter(r => r.mod === 'notes');
 const stamp = d => (d && /^\d{4}-\d{2}-\d{2}/.test(d)) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
 // Older notes had one text box and up to four pictures. They open as blocks.
 export function blocksOf(r) {
-  if (Array.isArray(r.blocks)) return r.blocks.map(b => ({ ...b }));
+  if (Array.isArray(r.blocks)) return r.blocks.map(norm);
   const out = [];
   if (r.notes) out.push({ k: 'text', t: r.notes });
   ['photo', 'photo2', 'photo3', 'photo4'].forEach(k => { if (r[k]) out.push({ k: 'img', t: '', img: r[k] }); });
   return out;
 }
 const firstImg = r => (blocksOf(r).find(b => b.k === 'img' && b.img) || {}).img;
-const snippet = r => (blocksOf(r).find(b => b.k === 'text' || b.k === 's1') || {}).t || '';
+const snippet = r => (blocksOf(r).find(b => b.k === 'text' || b.k === 'h') || {}).t || '';
 const allText = r => [r.name, r.tag, ...blocksOf(r).map(b => b.t)].join(' ').toLowerCase();
 const back = (href, label) => `<a class="back" href="${href}">${H.svg(H.ICON.back, 18, 2)} ${label}</a>`;
 
@@ -50,7 +52,7 @@ async function view(id) {
   const bl = blocksOf(r);
   const blobs = {};
   for (const b of bl) if (b.img) { const x = await H.db.get('receipts', b.img); if (x) blobs[b.img] = x; }
-  const nSec = bl.filter(b => b.k === 's1' || b.k === 's2').length;
+  const nSec = bl.filter(b => b.k === 'h').length;
   const leaf = b => {
     if (b.k === 'text') return `<p class="ntx">${H.esc(b.t)}</p>`;
     if (b.k === 'code') return `<div class="ncode"><button type="button" class="link ncp">Copy</button><pre>${H.esc(b.t)}</pre></div>`;
@@ -61,15 +63,17 @@ async function view(id) {
     }
     return '';
   };
-  // Build the tree: a Section holds everything until the next Section, a Subsection until the next Subsection or Section.
+  // A heading at level N holds everything after it until the next heading at level N or higher up.
   let i = 0;
   const parse = level => {
     let html = '';
     while (i < bl.length) {
       const b = bl[i];
-      if (b.k === 's1') { if (level >= 1) break; i++; html += `<details class="nsec" ${nSec <= 2 ? 'open' : ''}><summary>${H.esc(b.t)}</summary><div class="nin">${parse(1)}</div></details>`; }
-      else if (b.k === 's2') { if (level >= 2) break; i++; html += `<details class="nsec n2" ${nSec <= 2 ? 'open' : ''}><summary>${H.esc(b.t)}</summary><div class="nin">${parse(2)}</div></details>`; }
-      else { i++; html += leaf(b); }
+      if (b.k === 'h') {
+        const lv = Math.min(MAXL, Math.max(1, +b.lv || 1));
+        if (lv <= level) break;
+        i++; html += `<details class="nsec ${lv > 1 ? 'n2' : ''}" ${nSec <= 2 ? 'open' : ''}><summary style="${lv > 1 ? 'font-weight:600;' : ''}">${H.esc(b.t)}</summary><div class="nin">${parse(lv)}</div></details>`;
+      } else { i++; html += leaf(b); }
     }
     return html;
   };
@@ -113,24 +117,23 @@ async function edit(arg) {
     };
     const prev = b => { const f = b._file || (b.img && blobs[b.img] && blobs[b.img].blob); if (!f) return ''; const t = f.type || ''; if (t.startsWith('image/')) { const u = URL.createObjectURL(f); urls.push(u); return `<img class="thumb" alt="Picture" src="${u}">`; } return `<span class="note">${H.esc(b._file ? b._file.name : (blobs[b.img] && blobs[b.img].name) || 'Saved file')}</span>`; };
     const draw = () => {
-      let lvl = 0;
       const cards = bl.map((b, i) => {
-        if (b.k === 's1') lvl = 0; const ind = b.k === 's1' ? 0 : b.k === 's2' ? 1 : (lvl >= 1 ? lvl : 0); if (b.k === 's1') lvl = 1; else if (b.k === 's2') lvl = 2;
-        const margin = b.k === 's1' ? 0 : b.k === 's2' ? 14 : lvl === 2 ? 28 : lvl === 1 ? 14 : 0;
+        const margin = b.k === 'h' ? (b.lv - 1) * 10 : (() => { for (let q = i - 1; q >= 0; q--) if (bl[q].k === 'h') return bl[q].lv * 10; return 0; })();
         let inner;
-        if (b.k === 's1' || b.k === 's2') inner = `<input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="${b.k === 's1' ? 'Section heading' : 'Subsection heading'}" autocomplete="off">`;
+        if (b.k === 'h') inner = `<div class="row" style="gap:8px"><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Heading" autocomplete="off" style="flex:1;min-width:0"><select data-lv="${i}" style="flex:none;width:92px">${Array.from({ length: MAXL }, (_, q) => `<option value="${q + 1}" ${q + 1 === b.lv ? 'selected' : ''}>Level ${q + 1}</option>`).join('')}</select></div>`;
         else if (b.k === 'img') inner = `${prev(b)}<div class="row" style="gap:8px"><button type="button" class="btn ghost" data-pick="${i}">${(b._file || b.img) ? 'Replace' : H.svg(H.ICON.cam, 20) + ' Photo or file'}</button></div><input type="file" accept="image/*,application/pdf" data-file="${i}" hidden><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Caption (optional)" autocomplete="off">`;
         else inner = `<textarea data-i="${i}" rows="${b.k === 'code' ? 4 : 3}" class="${b.k === 'code' ? 'ncodein' : ''}" placeholder="${b.k === 'code' ? 'Paste a command or prompt here' : 'Write here'}">${H.esc(b.t || '')}</textarea>`;
-        return `<div class="nbk" style="margin-left:${margin}px"><div class="row between"><span class="pill ${b.k === 'code' ? 'amber' : b.k === 'img' ? 'green' : ''}">${KINDS[b.k]}</span><span class="row" style="gap:2px"><button type="button" class="link" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">&#9650;</button><button type="button" class="link" data-dn="${i}" ${i === bl.length - 1 ? 'disabled' : ''} aria-label="Move down">&#9660;</button><button type="button" class="link" data-rm="${i}">Remove</button></span></div>${inner}</div>`;
+        return `<div class="nbk" style="margin-left:${margin}px"><div class="row between"><span class="pill ${b.k === 'code' ? 'amber' : b.k === 'img' ? 'green' : ''}">${b.k === 'h' ? 'Heading ' + b.lv : KINDS[b.k]}</span><span class="row" style="gap:2px"><button type="button" class="link" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">&#9650;</button><button type="button" class="link" data-dn="${i}" ${i === bl.length - 1 ? 'disabled' : ''} aria-label="Move down">&#9660;</button><button type="button" class="link" data-rm="${i}">Remove</button></span></div>${inner}</div>`;
       }).join('');
       box.innerHTML = `${back(editing ? '#/m/notes/' + editing.id : '#/m/notes', editing ? 'Cancel' : 'Notes')}<h1>${editing ? 'Edit note' : 'New note'}</h1>
         <div class="col" style="gap:6px"><label class="f" for="nn"><span>Title</span></label><input type="text" id="nn" value="${H.esc(head.name)}" placeholder="e.g. Stable Diffusion setup" autocomplete="off"></div>
         <div class="row" style="gap:10px"><div class="col" style="gap:6px;flex:1"><label class="f" for="nd"><span>Date</span></label><input type="date" id="nd" value="${H.esc(head.date)}"></div><div class="col" style="gap:6px;flex:1"><label class="f" for="nt"><span>Tag</span></label><input type="text" id="nt" list="ntl" value="${H.esc(head.tag)}" autocomplete="off"><datalist id="ntl">${tags.map(t => `<option value="${H.esc(t)}">`).join('')}</datalist></div></div>
-        <h2>Content</h2><span class="note">Add blocks in the order you want them. A Section folds up everything under it until the next Section. A Subsection sits inside a Section.</span>
+        <h2>Content</h2><span class="note">Add blocks in the order you want them. A heading folds up everything under it until the next heading of the same level or higher. Use Level 1 to 10 to go as deep as you need.</span>
         ${cards || '<div class="empty">Nothing yet. Add a block below.</div>'}
-        <div class="row" style="gap:8px;flex-wrap:wrap">${Object.entries(KINDS).map(([k, l]) => `<button type="button" class="btn ghost" data-add="${k}" style="width:auto;padding:0 14px">+ ${l}</button>`).join('')}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" data-add="h1" style="width:auto;padding:0 14px">+ Section</button><button type="button" class="btn ghost" data-add="h2" style="width:auto;padding:0 14px">+ Sub-heading</button>${['text', 'code', 'img'].map(k => `<button type="button" class="btn ghost" data-add="${k}" style="width:auto;padding:0 14px">+ ${KINDS[k]}</button>`).join('')}</div>
         <button class="btn" id="nsave">Save</button>${editing ? '<button class="btn danger" id="ndel">Delete note</button>' : ''}`;
-      box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { grab(); bl.push({ k: b.dataset.add, t: '' }); draw(); const l = box.querySelectorAll('[data-i]'); if (l.length && b.dataset.add !== 'img') l[l.length - 1].focus(); }));
+      box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { grab(); const a = b.dataset.add; if (a === 'h1') bl.push({ k: 'h', lv: 1, t: '' }); else if (a === 'h2') { const last = [...bl].reverse().find(x => x.k === 'h'); bl.push({ k: 'h', lv: last ? Math.min(MAXL, last.lv + 1) : 1, t: '' }); } else bl.push({ k: a, t: '' }); draw(); const l = box.querySelectorAll('[data-i]'); if (l.length && a !== 'img') l[l.length - 1].focus(); }));
+      box.querySelectorAll('[data-lv]').forEach(s => s.addEventListener('change', () => { grab(); bl[+s.dataset.lv].lv = +s.value; draw(); }));
       box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { grab(); bl.splice(+b.dataset.rm, 1); draw(); }));
       box.querySelectorAll('[data-up]').forEach(b => b.addEventListener('click', () => { grab(); const i = +b.dataset.up; [bl[i - 1], bl[i]] = [bl[i], bl[i - 1]]; draw(); }));
       box.querySelectorAll('[data-dn]').forEach(b => b.addEventListener('click', () => { grab(); const i = +b.dataset.dn; [bl[i + 1], bl[i]] = [bl[i], bl[i + 1]]; draw(); }));
@@ -144,7 +147,7 @@ async function edit(arg) {
       if (!head.name.trim()) { H.toast('Please give the note a title'); box.querySelector('#nn').focus(); return; }
       const out = [];
       for (const b of bl) {
-        const o = { k: b.k, t: (b.t || '').replace(/\s+$/, '') };
+        const o = { k: b.k, t: (b.t || '').replace(/\s+$/, '') }; if (b.k === 'h') o.lv = b.lv;
         if (b.k === 'img') {
           if (b._file) { const f = b._file, blob = f.type.startsWith('image/') ? await H.shrink(f) : f; o.img = await H.db.add('receipts', { blob, name: f.name, type: blob.type || f.type }); }
           else if (b.img) o.img = b.img; else continue;

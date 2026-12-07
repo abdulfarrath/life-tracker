@@ -7,7 +7,7 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 47;  // matches VERSION in sw.js
+const BUILD = 48;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -1011,10 +1011,10 @@ const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expe
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
 async function render(keepScroll) {
-  const [name, arg, arg2] = (location.hash.slice(2) || 'home').split('/');
+  const [name, arg, arg2, arg3] = (location.hash.slice(2) || 'home').split('/');
   const fn = ROUTES[name] || Home;
   let view = $('#view'); const top = view.scrollTop;
-  const s = await fn(arg, arg2);
+  const s = await fn(arg, arg2, arg3);
   const fresh = view.cloneNode(false); view.replaceWith(fresh); view = fresh;  // a clean element, so old click handlers are dropped
   view.innerHTML = s.html;
   if (s.bind) s.bind(view);

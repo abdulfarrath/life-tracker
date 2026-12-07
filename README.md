@@ -44,7 +44,7 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 
 **Food** (More > Food)
 - **Recipes**: name, type (grouped by type), serves, time, a numbered **ingredients** list and a numbered **method** list (tap + Add, or press Enter, to add the next line; Remove deletes a line), where it came from, family favourite, photo and notes.
-- **Notes**: a title, date and tag, then content built from blocks: **Section** and **Subsection** (these fold up in the viewer, like a tree), **Text**, **Code** (a box with a Copy button, good for commands and prompts) and **Picture** (with an optional caption). Move blocks up or down, or remove them. Tap a note in the list to read it, with Open all and Close all for the sections, tap a picture to see it full size, and Edit to change it. The list shows the first picture as a thumbnail and has a search box once you have more than 4 notes. Older notes with one text box open as a Text block and their pictures as Picture blocks. Notes are in More.
+- **Notes**: a title, date and tag, then content built from blocks: **Headings**, Level 1 to 10 (these fold up in the viewer like a tree), **Text**, **Code** (a box with a Copy button, good for commands and prompts) and **Picture** (with an optional caption). Move blocks up or down, or remove them. Tap a note in the list to read it, with Open all and Close all for the headings, tap a picture to see it full size, and Edit to change it. The list shows the first picture as a thumbnail and has a search box once you have more than 4 notes. Older notes with one text box open as a Text block and their pictures as Picture blocks. Notes are in More.
 
 **More > Aquariums** (opens a page with four lists)
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
@@ -117,8 +117,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v47`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v47`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v48`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v48`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
