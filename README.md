@@ -38,12 +38,12 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 - **Computers**: one row per component, grouped by computer.
 
 - **Cars** (bottom bar, opens a page with three lists)
-- **Cars list**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc. The licence expiry shows green, amber (within 30 days) or red (expired). When it is amber or red a Renewed button appears on the list: tap it and confirm, and the expiry moves forward one year. The edit screen has the same option.
+- **Cars list**: your cars with make, model, year, colour, registration, VIN, engine number, insurance and a photo of the licence disc, plus a photo of the fuse box and a photo of the fuse breakdown (what each fuse is for). The licence expiry shows green, amber (within 30 days) or red (expired). When it is amber or red a Renewed button appears on the list: tap it and confirm, and the expiry moves forward one year. The edit screen has the same option.
 - **Car services and repairs**: per car, newest first. Date, odometer, what was done, workshop, invoice number, invoice items (one line each for parts, labour and sundries, with amounts including VAT), total price (filled from the items if left empty), next service due (date and km) and an invoice photo or PDF. The car name suggests the cars you saved, and is filled in for you when you only have one car.
 - **Car parts**: parts fitted per car (tyres, battery, filters...) with brand and part number, date fitted, odometer, where it was bought, price and warranty months.
 
 **Food** (More > Food)
-- **Recipes**: name, type (grouped by type), serves, time, ingredients, method, where it came from, family favourite, photo and notes.
+- **Recipes**: name, type (grouped by type), serves, time, a numbered **ingredients** list and a numbered **method** list (tap + Add, or press Enter, to add the next line; Remove deletes a line), where it came from, family favourite, photo and notes.
 - **Takeaways**: place, phone number (tap the phone icon to call), type of food, delivery or collect, what you usually order, last ordered, usual price, website and a menu photo or PDF.
 
 **More > Aquariums** (opens a page with four lists)
@@ -98,6 +98,12 @@ Car services template: one row per invoice item. Fill in the car, date, odometer
 
 Grades template: the Grades sheet has one row per subject component with a column for each term, and a row with Component = Total (or empty) is the mark for the whole subject. The optional Terms sheet adds start and end dates, class teachers (separate with a semicolon), teacher comments, days absent and marks out of. The optional Important dates sheet adds dates per term. Existing terms are never overwritten: those details are only filled in where the app has none yet. Photos, PDFs and the grade report are added in the app afterwards.
 
+Number boxes (amounts, prices, marks) ignore spaces, and a comma is turned into a decimal point, so the keyboard cannot add a space after a ".".
+
+**Food > Kitchen guide** (built in, nothing to enter): **Measures** (cups, spoons, ml, weights, plus a converter where you type a number and see it in every unit), **Oven temperatures**, **Cups to grams**, **Substitutions** and **Safe cooking temperatures**. A cup is 250 ml, so 1/2 cup is 125 ml.
+
+The Overview page also shows **Last backed up** with a **Back up now** button, so you can back up without opening More. An amber note appears when the last backup is over 2 weeks old.
+
 ## Put it on your phone (GitHub Pages, free)
 1. Create a free account at github.com and a new **public** repository (for example `life-tracker`). It holds only the app code. Your data never leaves your phone.
 2. Choose Add file, then Upload files. Drag in **everything inside this folder** (not the folder itself), so `index.html` sits at the top level. Click Commit changes.
@@ -112,8 +118,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v40`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v40`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v45`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v45`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
@@ -122,13 +128,14 @@ Never use "Clear data" for the site in Chrome: that deletes your saved data. Bac
 - `app.js`: the router, Home, Spend, Expenses, More, Backup, lock screen, budget month, categories and the Import screen.
 - `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, cars, computers). Each is a short definition near the top, so adding a field is a one-line change.
 - `grades.js`: grades, terms, subjects, components, dates and reports.
+- `kitchen.js`: the Kitchen guide on the Food page (measures, oven temperatures, substitutions).
 - `minecraft.js`: the Minecraft guide (enchanting orders, ores, trading tips). To change a value, edit the lists near the top.
 - `importer.js`: reads .xlsx and .csv files and understands dates, amounts and column names.
 - `period.js`: budget months that follow your pay day.
 - `db.js`: storage on the phone (IndexedDB) and backup/restore.
 - `lock.js`: PIN and fingerprint.
 - `styles.css`: the dark theme.
-- `app-icon-192.png`, `app-icon-512.png`, `app-icon-mono-512.png`, `app-apple-touch-icon.png`: the app icon.
+- `app-icon-192.png`, `app-icon-512.png`, `app-icon-mono-512.png`, `app-icon-maskable-192.png`, `app-icon-maskable-512.png`, `app-apple-touch-icon.png`: the app icon.
 - `sw.js`: lets the app open offline and update itself. `manifest.webmanifest`: the installable app details (name, icon and the long-press shortcuts).
 - `Life-Tracker-*-template.xlsx`: the import templates.
 

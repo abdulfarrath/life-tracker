@@ -5,7 +5,8 @@ import * as imp from './importer.js';
 import * as rec from './records.js';
 import * as gr from './grades.js';
 import * as mc from './minecraft.js';
-const BUILD = 40;  // matches VERSION in sw.js
+import * as kt from './kitchen.js';
+const BUILD = 45;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -138,14 +139,15 @@ async function Home() {
     </div>
     <div class="card"><span class="sub">Top category</span>
       <div class="row between"><span class="big" style="font-size:22px">${top ? money(top[1]) : '-'}</span><span class="sub">${top ? esc(top[0]) + ', ' + Math.round(top[1] / spent * 100) + '%' : 'Nothing yet'}</span></div></div>
-    ${stale ? `<a href="#/backup" class="warn" style="text-decoration:none">${last ? 'Your last backup is over 2 weeks old.' : 'You have not backed up yet.'} Tap to back up.</a>` : ''}
+    <div class="card"><div class="row between"><div class="col" style="min-width:0"><span class="sub">Last backed up</span><span class="t" style="font-size:18px;font-weight:700">${last ? fmtStamp(new Date(last)) : 'Never'}</span></div><button class="btn ghost" id="hbk" style="width:auto;flex:none;padding:0 16px">Back up now</button></div>${stale ? `<span class="pill amber" style="align-self:flex-start">${last ? 'Over 2 weeks ago' : 'Not backed up yet'}</span>` : ''}</div>
     <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
     ${att.length ? `<div class="col" style="gap:8px"><h2>Needs attention</h2><div class="list">${att.slice(0, 6).map(x => `<a class="item" href="${x.href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.s)}</span></span><span class="pill ${x.pill[1]}">${esc(x.pill[0])}</span></a>`).join('')}</div></div>` : ''}
     <div class="col" style="gap:8px"><h2>Your sections</h2><div class="tiles">
       ${tile('#/grades', 'Grades', gcount)}${tile('#/cars', 'Cars', (cnt.cars || 0))}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/appliances', 'Appliances', cnt.appliances)}${tile('#/m/water', 'Water readings', cnt.water)}${tile('#/m/emergency', 'Emergency numbers', cnt.emergency)}
     </div></div>
     <div class="col"><h2>Latest expenses</h2></div>
-    ${rows(all.slice(0, 3)) }` };
+    ${rows(all.slice(0, 3)) }`,
+  bind(root) { const b = root.querySelector('#hbk'); if (b) b.addEventListener('click', runBackup); } };
 }
 function rows(list) {
   if (!list.length) return '<div class="list"><div class="empty">No expenses yet. Tap Add expense to start.</div></div>';
@@ -396,7 +398,8 @@ async function More() {
 async function Food() {
   const cnt = await rec.counts();
   const item = (k, t, s) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${t}</span><span class="s">${s}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
-  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>` };
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}${item('takeaways', 'Takeaways', 'Numbers, what we order and menus')}</div>
+    <div class="col" style="gap:8px"><h2>Kitchen guide</h2><div class="list">${[['conv', 'Measures', 'Cups, spoons, ml and weights, with a converter'], ['oven', 'Oven temperatures', 'Celsius, gas mark and Fahrenheit'], ['cups', 'Cups to grams', 'Flour, sugar, butter and more'], ['subs', 'Substitutions', 'Buttermilk, self-raising flour, eggs'], ['temps', 'Safe cooking temperatures', 'Meat, fish and leftovers']].map(k => `<a class="item" href="#/kitchen/${k[0]}"><span class="col" style="flex:1;min-width:0"><span class="t">${k[1]}</span><span class="s">${k[2]}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>` };
 }
 async function Hub(name) {
   const cnt = await rec.counts();
@@ -506,6 +509,7 @@ async function ImportScreen() {
           if (f.t === 'date') { v = raw === '' ? '' : imp.parseDate(raw); if (raw !== '' && !v) err = `${f.l} not understood (${String(raw).slice(0, 16)})`; }
           else if (f.t === 'number' || f.t === 'money') { v = raw === '' ? '' : imp.parseAmount(raw); if (raw !== '' && Number.isNaN(v)) err = `${f.l} is not a number (${String(raw).slice(0, 16)})`; }
           else if (f.t === 'items') v = String(raw).split(/[;\n]/).map(x => x.trim()).filter(Boolean).map(x => { const mm = x.match(/^(.*?)[\s:=-]*R?\s*([\d][\d\s.,]*)$/); const d = (mm ? mm[1] : x).trim(), amt = mm ? imp.parseAmount(mm[2]) : ''; return { d, k: /labou?r/i.test(d) ? 'Labour' : /sundr|consum|disposal|shop/i.test(d) ? 'Other' : 'Part', a: Number.isNaN(amt) ? '' : amt }; });
+          else if (f.t === 'list') v = String(raw).split(/[;\n]/).map(x => x.replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, '').trim()).filter(Boolean);
           else if (f.t === 'tel' && typeof raw === 'number') v = String(raw).length === 9 ? '0' + raw : String(raw);
           else v = String(raw).trim();
           if (f.req && v === '' && !err) err = `no ${f.l}`;
@@ -890,6 +894,16 @@ async function Categories() {
 }
 
 /* ---------- Backup ---------- */
+const fmtStamp = t => `${String(t.getDate()).padStart(2, '0')}/${String(t.getMonth() + 1).padStart(2, '0')}/${t.getFullYear()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+async function runBackup() {
+  const data = await db.exportAll();
+  const file = new File([JSON.stringify(data)], `life-tracker-backup-${today()}.json`, { type: 'application/json' });
+  const done = async () => { await db.setSetting('lastBackup', Date.now()); toast('Backup saved'); render(true); };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Life Tracker backup' }); await done(); }
+    catch (e) { if (e.name !== 'AbortError') { download(file); await done(); } }
+  } else { download(file); await done(); }
+}
 async function Backup() {
   const n = (await db.getAll('expenses')).length;
   const last = await db.getSetting('lastBackup', null);
@@ -902,15 +916,7 @@ async function Backup() {
       <button class="btn ghost" id="rs">Restore from a file</button><input type="file" id="rf" accept=".json,application/json" hidden></div>
     <p class="note">Tip: back up after a busy week, and before clearing your browser data or changing phones.</p>`,
   bind(root) {
-    $('#bk', root).addEventListener('click', async () => {
-      const data = await db.exportAll();
-      const file = new File([JSON.stringify(data)], `life-tracker-backup-${today()}.json`, { type: 'application/json' });
-      const done = async () => { await db.setSetting('lastBackup', Date.now()); toast('Backup saved'); render(true); };
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'Life Tracker backup' }); await done(); }
-        catch (e) { if (e.name !== 'AbortError') { download(file); await done(); } }
-      } else { download(file); await done(); }
-    });
+    $('#bk', root).addEventListener('click', runBackup);
     $('#rs', root).addEventListener('click', () => $('#rf', root).click());
     $('#rf', root).addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -1000,7 +1006,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id) => rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1022,6 +1028,7 @@ async function render(keepScroll) {
     stores: async () => { const c = {}; (await expenses()).forEach(e => { c[e.store] = (c[e.store] || 0) + 1; }); const seen = new Set(Object.keys(c).map(x => x.toLowerCase())); return [...Object.keys(c).sort((p, q) => p.localeCompare(q)), ...EXTRA.filter(x => !seen.has(x.toLowerCase()))].sort((p, q) => p.localeCompare(q)); },
     addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } });
   mc.init({ esc, svg, ICON, db });
+  kt.init({ esc, svg, ICON });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
@@ -1040,4 +1047,18 @@ async function render(keepScroll) {
     if (document.hidden) away = Date.now();
     else if (away && Date.now() - away > 60000 && await lock.isEnabled()) { await showLock(); }
   });
+})();
+
+/* Number boxes: stop the keyboard from adding a space after "." and tidy commas */
+(function numFix() {
+  const sel = 'input[inputmode="decimal"],input[inputmode="numeric"]';
+  const prep = r => r.querySelectorAll && r.querySelectorAll(sel).forEach(i => { i.setAttribute('autocomplete', 'off'); i.setAttribute('autocorrect', 'off'); i.setAttribute('autocapitalize', 'off'); i.setAttribute('spellcheck', 'false'); });
+  document.addEventListener('input', e => {
+    const i = e.target; if (!i.matches || !i.matches(sel) || e.isComposing) return;
+    const v = i.value, c = v.replace(/[\s ]+/g, '').replace(/,/g, '.');
+    if (c !== v) { const p = i.selectionStart - (v.length - c.length); i.value = c; try { i.setSelectionRange(Math.max(0, p), Math.max(0, p)); } catch (x) {} }
+  }, true);
+  document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(sel)) prep(e.target.parentNode || document); }, true);
+  new MutationObserver(() => prep(document)).observe(document.body, { childList: true, subtree: true });
+  prep(document);
 })();

@@ -108,8 +108,8 @@ export const MODS = {
       { k: 'cat', l: 'Type', t: 'combo', sug: ['Breakfast', 'Main', 'Side', 'Salad', 'Soup', 'Baking', 'Dessert', 'Snack', 'Drink', 'Sauce'] },
       { k: 'servings', l: 'Serves', t: 'number' },
       { k: 'time', l: 'Time', t: 'text', ph: 'e.g. 45 min' },
-      { k: 'ingredients', l: 'Ingredients', t: 'long', ph: 'One per line' },
-      { k: 'method', l: 'Method', t: 'long', ph: 'Steps' },
+      { k: 'ingredients', l: 'Ingredients', t: 'list', one: 'ingredient', ph: 'e.g. 2 cups flour', syn: ['ingredient'] },
+      { k: 'method', l: 'Method', t: 'list', one: 'step', ph: 'Describe this step', rows: 3, syn: ['steps', 'instructions', 'directions'] },
       { k: 'source', l: 'Where it came from (link or person)', t: 'text' },
       { k: 'fav', l: 'Family favourite?', t: 'combo', sug: ['Yes', 'No'] },
       { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*,application/pdf' },
@@ -308,6 +308,8 @@ export const MODS = {
       { k: 'licence', l: 'Licence disc expires', t: 'date' },
       { k: 'insurance', l: 'Insurance (company and policy number)', t: 'text' },
       { k: 'disc', l: 'Photo of licence disc or papers', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'fusebox', l: 'Fuse box photo', t: 'file', accept: 'image/*,application/pdf' },
+      { k: 'fuselist', l: 'Fuse breakdown (what each fuse is for)', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     sort: (a, b) => a.name.localeCompare(b.name),
@@ -558,6 +560,13 @@ async function form(key, M, arg) {
       case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val)}"></div>`;
       case 'tel': return `<div class="col" style="gap:6px">${lab}<input type="tel" id="${id}" value="${esc(val)}" autocomplete="off"></div>`;
       case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
+      case 'list': {
+        let li = v[f.k]; if (typeof li === 'string') li = li.split(/\n+/).map(x => x.replace(/^\s*(\d+[.)]|[-*\u2022])\s*/, '').trim()).filter(Boolean);
+        li = Array.isArray(li) && li.length ? li : (v[f.k] = ['']);
+        return `<div class="col" style="gap:8px" data-li="${f.k}"><span class="sub">${esc(f.l)}</span>
+          ${li.map((x, i) => `<div class="row" style="gap:8px;align-items:flex-start"><span class="mct" style="width:30px;height:30px;font-size:14px;font-weight:700;margin-top:8px">${i + 1}</span><textarea class="li-t" rows="${f.rows || 1}" placeholder="${esc(f.ph || '')}" style="flex:1;min-width:0;resize:none;min-height:48px;height:48px;overflow:hidden">${esc(x)}</textarea><button type="button" class="link" data-lirm="${f.k}:${i}" style="padding:8px 4px;flex:none">Remove</button></div>`).join('')}
+          <button type="button" class="btn ghost" data-liadd="${f.k}">+ Add ${esc(f.one || 'line')}</button></div>`;
+      }
       case 'items': {
         const it = v[f.k] || [];
         return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>
@@ -599,6 +608,7 @@ async function form(key, M, arg) {
   }
   const grab = box => M.fields.forEach(f => {
     if (f.t === 'file' || f.t === 'sect') return;
+    if (f.t === 'list') { const c = box.querySelector(`[data-li="${f.k}"]`); if (c) v[f.k] = [...c.querySelectorAll('.li-t')].map(t => t.value); return; }
     if (f.t === 'items') { v[f.k] = [...box.querySelectorAll('[data-it]')].map(r => ({ d: r.querySelector('.it-d').value.trim(), k: r.querySelector('.it-k').value, a: r.querySelector('.it-a').value.trim() })); return; } const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
   function bind(box) {
     const redraw = () => { grab(box); draw(document); };
@@ -606,6 +616,14 @@ async function form(key, M, arg) {
     box.querySelectorAll('.it-a').forEach(i => i.addEventListener('input', tot)); tot();
     box.querySelectorAll('[data-itadd]').forEach(b => b.addEventListener('click', () => { grab(box); (v[b.dataset.itadd] = v[b.dataset.itadd] || []).push({ d: '', k: 'Part', a: '' }); draw(document); setTimeout(() => { const l = document.querySelectorAll('.it-d'); l[l.length - 1]?.focus(); }, 0); }));
     box.querySelectorAll('[data-itrm]').forEach(b => b.addEventListener('click', () => { grab(box); const f = M.fields.find(f => f.t === 'items'); v[f.k].splice(+b.dataset.itrm, 1); draw(document); }));
+    const lfocus = (k, i) => setTimeout(() => { const c = document.querySelector(`[data-li="${k}"]`); c && c.querySelectorAll('.li-t')[i]?.focus(); }, 0);
+    box.querySelectorAll('[data-liadd]').forEach(b => b.addEventListener('click', () => { grab(box); const k = b.dataset.liadd; v[k].push(''); draw(document); lfocus(k, v[k].length - 1); }));
+    box.querySelectorAll('[data-lirm]').forEach(b => b.addEventListener('click', () => { grab(box); const [k, i] = b.dataset.lirm.split(':'); v[k].splice(+i, 1); if (!v[k].length) v[k] = ['']; draw(document); }));
+    box.querySelectorAll('.li-t').forEach(t => {
+      const fit = () => { t.style.height = '0px'; t.style.height = Math.max(48, t.scrollHeight) + 'px'; };
+      t.addEventListener('input', fit); fit();
+      t.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey) return; e.preventDefault(); const c = t.closest('[data-li]'), k = c.dataset.li, i = [...c.querySelectorAll('.li-t')].indexOf(t); grab(box); v[k].splice(i + 1, 0, ''); draw(document); lfocus(k, i + 1); });
+    });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
     const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });
     const gi = box.querySelector('#gimages'); if (gi) gi.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' aquarium'); });
@@ -673,10 +691,11 @@ async function form(key, M, arg) {
     box.querySelectorAll('input[list]').forEach(i => i.addEventListener('change', () => { v[i.id.slice(2)] = i.value; }));
     box.querySelector('#save').addEventListener('click', async () => {
       grab(box);
-      for (const f of M.fields) if (f.req && !String(v[f.k] ?? '').trim()) { toast(`Fill in: ${f.l}`); box.querySelector('#f_' + f.k)?.focus(); return; }
+      for (const f of M.fields) if (f.req && f.t !== 'list' && !String(v[f.k] ?? '').trim()) { toast(`Fill in: ${f.l}`); box.querySelector('#f_' + f.k)?.focus(); return; }
       const rec = { mod: key };
       for (const f of M.fields) {
         if (f.t === 'file' || f.t === 'sect') continue;
+        if (f.t === 'list') { rec[f.k] = (Array.isArray(v[f.k]) ? v[f.k] : String(v[f.k] || '').split(/\n+/)).map(x => String(x).trim()).filter(Boolean); continue; }
         if (f.t === 'items') {
           rec[f.k] = [];
           for (const x of (v[f.k] || [])) {
