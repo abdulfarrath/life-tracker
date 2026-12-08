@@ -105,6 +105,8 @@ The Overview page also shows **Last backed up** with a **Back up now** button, s
 
 On the **Appliances** form, **Google Images** and **Find user manual** open Google in your browser, searching for the item, brand and model you typed. Save a picture or the manual PDF from there, then add it under **Photo of the appliance** or **Manual**. The appliance list shows the photo as a thumbnail.
 
+**Grades rounding:** on the Grades screen, choose **Round up** (any part of a mark counts as the next whole mark, which was how it worked before) or **Normal** (.5 and above goes up, below .5 goes down). It applies to term and subject averages. Individual marks are never rounded.
+
 ## Put it on your phone (GitHub Pages, free)
 1. Create a free account at github.com and a new **public** repository (for example `life-tracker`). It holds only the app code. Your data never leaves your phone.
 2. Choose Add file, then Upload files. Drag in **everything inside this folder** (not the folder itself), so `index.html` sits at the top level. Click Commit changes.
@@ -119,8 +121,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v50`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v50`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v51`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v51`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

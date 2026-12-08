@@ -15,7 +15,8 @@ const pc = v => (v == null ? '-' : num(v) + '%');
 const cls = v => (v == null ? '' : v >= 70 ? 'green' : v >= 50 ? 'amber' : 'red');
 const sc = t => +t.scale || 100;
 const fm = (v, S) => (v == null ? '-' : S === 100 ? num(v) + '%' : num(v * S / 100) + ' / ' + S);
-const ceilScale = (v, S) => Math.ceil(v * S / 100 - 1e-9);
+let RMODE = 'up';  // 'up' = always round up to the next whole mark, 'normal' = .5 and above goes up, below .5 goes down
+const ceilScale = (v, S) => (RMODE === 'normal' ? Math.round(v * S / 100 + 1e-9) : Math.ceil(v * S / 100 - 1e-9));
 const fmT = (v, S) => (v == null ? '-' : S === 100 ? ceilScale(v, 100) + '%' : ceilScale(v, S) + ' / ' + S);
 const avg = l => { const o = l.reduce((s, a) => s + a.outOf, 0); return o > 0 ? l.reduce((s, a) => s + a.mark, 0) / o * 100 : null; };
 const byName = (a, b) => a.localeCompare(b);
@@ -23,6 +24,7 @@ const byName = (a, b) => a.localeCompare(b);
 let KID = null, GF = 'all', CF = 'all', CFT = null;
 
 async function load() {
+  RMODE = (await db.getSetting('gradeRound', 'up')) === 'normal' ? 'normal' : 'up';
   const l = await db.getAll('records'), by = m => l.filter(r => r.mod === m);
   return { kids: by('kid'), terms: by('term'), subjs: by('subj'), assess: by('assess'), tdates: by('tdate'), greports: by('greport') };
 }
@@ -165,12 +167,14 @@ async function overview() {
       <div class="head"><h1>Grades</h1><a class="fab" href="#/grades/termnew" aria-label="Add term">${svg(ICON.plus, 22, 2)}</a></div></div>
     <div class="row" style="gap:8px"><label class="f" style="flex:1;min-width:0">Child<select id="kid">${d.kids.map(k => `<option value="${k.id}"${k.id === KID ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}<option value="new">+ Add a child</option></select></label>
       <label class="f" style="flex:1;min-width:0">Grade<select id="gf"><option value="all">All grades</option>${grades.map(g => `<option value="${g}"${GF === g ? ' selected' : ''}>${gl(g)}</option>`).join('')}</select></label></div>
+    <label class="f">Rounding of term and subject averages<select id="rmode"><option value="up"${RMODE === 'up' ? ' selected' : ''}>Round up (6.1 becomes 7)</option><option value="normal"${RMODE === 'normal' ? ' selected' : ''}>Normal (6.4 becomes 6, 6.5 becomes 7)</option></select></label>
     <div class="row between"><span class="sub">${esc([kid.school, kid.grade ? gl(kid.grade) : ''].filter(Boolean).join(', '))}</span><a class="link" href="#/grades/kid/${kid.id}">Edit child</a></div>
     ${pts.length ? `<div class="card"><h2>Average per term</h2>${chart(pts.map(x => ({ v: x.v, l1: 'T' + x.t.term, l2: "'" + String(x.t.year).slice(2) })))}<span class="note">Each bar is the average of that term's subjects.</span></div>` : ''}
     <div class="col" style="gap:8px"><h2>Terms</h2>
       ${shown.length ? `<div class="list">${shown.map(t => { const v = termAvg(d, t); return `<a class="item" href="#/grades/term/${t.id}"><span class="col"><span class="t">${esc(termName(t))}</span><span class="s">${gl(t.grade)}${t.start && t.end ? ', ' + short(t.start) + ' to ' + short(t.end) : ''}${+t.absent > 0 ? ', ' + t.absent + ' day' + (+t.absent === 1 ? '' : 's') + ' absent' : ''}</span></span>${v != null ? `<span class="pill ${cls(v)}">${fmT(v, sc(t))}</span>` : ''}</a>`; }).join('')}</div>` : '<div class="list"><div class="empty">No terms yet. Tap + to add one.</div></div>'}</div>`;
   return { html, bind(root) {
     root.querySelector('#kid').addEventListener('change', async e => { if (e.target.value === 'new') { location.hash = '#/grades/kid/new'; return; } KID = +e.target.value; await db.setSetting('gradesKid', KID); H.render(); });
+    root.querySelector('#rmode').addEventListener('change', async e => { await db.setSetting('gradeRound', e.target.value); H.render(true); });
     root.querySelector('#gf').addEventListener('change', e => { GF = e.target.value; H.render(true); });
   } };
 }
