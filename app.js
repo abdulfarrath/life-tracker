@@ -7,7 +7,7 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 52;  // matches VERSION in sw.js
+const BUILD = 53;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -409,7 +409,7 @@ async function Hub(name) {
 }
 async function Games() {
   const cnt = await rec.counts();
-  const it = (href, t, s, n, e) => `<a class="item" href="${href}">${e ? `<span class="mct">${e}</span>` : ''}<span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
+  const it = (href, t, s, n, e) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
     <div class="list">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables, '\u{1F0CF}')}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games, '\u{1F3AE}')}</div>
     <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds, '\u{1F3E0}')}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner, '\u{1F525}')}${it('#/mc/dyes', 'Dyes', 'How to make every colour', 0, '\u{1F3A8}')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item', 0, '\u2728')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it', 0, '\u{1F356}')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect', 0, '\u{1F4BF}')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore', 0, '\u26CF\uFE0F')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds', 0, '\u{1F48E}')}</div></div>` };
@@ -1069,3 +1069,31 @@ async function render(keepScroll) {
 window.addEventListener('pageshow', () => window.scrollTo(0, 0));
 window.addEventListener('load', () => window.scrollTo(0, 0));
 window.addEventListener('resize', () => { if (window.scrollY) window.scrollTo(0, 0); });
+
+/* Pull down at the top of a screen to refresh, with a visible spinner */
+(function pullRefresh() {
+  const ind = document.createElement('div'); ind.id = 'ptr'; ind.innerHTML = '<i></i>'; document.body.appendChild(ind);
+  let y0 = null;
+  const view = () => document.querySelector('#view');
+  const idle = () => { ind.classList.remove('on', 'ready', 'spin'); ind.style.transform = ''; };
+  document.addEventListener('touchstart', e => {
+    const v = view();
+    y0 = (v && v.scrollTop <= 0 && e.touches.length === 1 && !v.querySelector('#form, #ne, #imp') && !document.querySelector('#lockscreen, .lock')) ? e.touches[0].clientY : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 8) { idle(); return; }
+    const p = Math.min(dy * 0.5, 90);
+    ind.classList.add('on'); ind.classList.toggle('ready', p >= 60);
+    ind.style.transform = `translate(-50%, ${p - 30}px) rotate(${dy * 3}deg)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    const go = ind.classList.contains('ready'); y0 = null;
+    if (!go) { idle(); return; }
+    ind.classList.add('spin'); ind.style.transform = 'translate(-50%, 30px)';
+    try { navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); } catch (x) {}
+    setTimeout(() => location.reload(), 700);
+  });
+})();

@@ -234,32 +234,36 @@ export const MODS = {
     title: 'My games', one: 'game', blurb: 'What you own and what you are playing', back: ['#/games', 'Games'], hub: 'games',
     fields: [
       { k: 'name', l: 'Game', t: 'text', req: 1 },
-      { k: 'platform', l: 'Platform', t: 'combo', sug: ['PC', 'PlayStation', 'Xbox', 'Switch', 'Phone', 'Tablet'] },
+      { k: 'platform', l: 'Platform', t: 'combo', sug: ['Board game', 'Phone', 'PC', 'PlayStation', 'Switch', 'Tablet', 'Xbox'] },
       { k: 'status', l: 'Status', t: 'combo', def: 'Playing', sug: ['Playing', 'Finished', 'Backlog', 'Wishlist'] },
       { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'bought', l: 'Date bought', t: 'date' },
       { k: 'price', l: 'Price', t: 'money' },
+      { k: 'dlc', l: 'DLC and expansions', t: 'list', one: 'DLC', ph: 'e.g. Season pass', syn: ['dlcs', 'expansions', 'dlc and expansions'] },
       { k: 'photo', l: 'Cover photo', t: 'file', accept: 'image/*' },
+      { k: 'manual', l: 'Manual or rules', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
-    group: r => r.status || 'Other',
+    group: r => r.platform || 'Other platform',
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: r.name, s: [r.platform, r.store].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+    row: r => ({ t: r.name, s: [r.status, r.store, Array.isArray(r.dlc) && r.dlc.length ? r.dlc.length + ' DLC' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
   },
   collectables: {
     title: 'Collectables', one: 'collectable', blurb: 'Cards, figures and sets', back: ['#/games', 'Games'], hub: 'games',
     fields: [
       { k: 'name', l: 'Item', t: 'text', req: 1 },
       { k: 'series', l: 'Set or series', t: 'combo' },
+      { k: 'game', l: 'Plays with game', t: 'combo', src: 'games:name', nofill: 1, syn: ['works with game', 'used with game'] },
       { k: 'qty', l: 'How many', t: 'number', def: '1' },
       { k: 'cond', l: 'Condition', t: 'combo', sug: ['New', 'Sealed', 'Good', 'Used'] },
       { k: 'value', l: 'Value', t: 'money' },
       { k: 'photo', l: 'Photo', t: 'file', accept: 'image/*' },
+      { k: 'manual', l: 'Manual or instructions', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
     group: r => r.series || 'Other',
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: `${r.name}${r.qty !== '' && r.qty != null && r.qty != 1 ? ' x ' + r.qty : ''}`, s: r.cond || '', right: r.value !== '' && r.value != null ? 'R ' + Number(r.value).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+    row: r => ({ t: `${r.name}${r.qty !== '' && r.qty != null && r.qty != 1 ? ' x ' + r.qty : ''}`, s: [r.cond, r.game].filter(Boolean).join(', '), right: r.value !== '' && r.value != null ? 'R ' + Number(r.value).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
   },
   mcbuilds: {
     title: 'Minecraft builds and places', one: 'build', blurb: 'Your bases, farms and coordinates', back: ['#/games', 'Games'], hub: 'games',
@@ -540,8 +544,9 @@ async function form(key, M, arg) {
   const v = editing ? { ...editing } : {};
   if (!editing) M.fields.forEach(f => { if (f.def) v[f.k] = f.def === 'today' ? H.today() : f.def; });
   const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
+  const collsFor = key === 'games' ? await all('collectables') : [];
   const pend = {}, files = {}, ext = {};
-  for (const f of M.fields) if (f.src === 'stores') ext[f.k] = await H.stores(); else if (f.src) { const [m, k] = f.src.split(':'); ext[f.k] = [...new Set((await all(m)).map(r => r[k]).filter(Boolean))]; if (!editing && ext[f.k].length === 1 && !v[f.k]) v[f.k] = ext[f.k][0]; }
+  for (const f of M.fields) if (f.src === 'stores') ext[f.k] = await H.stores(); else if (f.src) { const [m, k] = f.src.split(':'); ext[f.k] = [...new Set((await all(m)).map(r => r[k]).filter(Boolean))]; if (!editing && !f.nofill && ext[f.k].length === 1 && !v[f.k]) v[f.k] = ext[f.k][0]; }
   for (const f of M.fields) if (f.t === 'file' && v[f.k]) files[f.k] = await db.get('receipts', v[f.k]);
   const urls = [];
   const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
@@ -598,6 +603,8 @@ async function form(key, M, arg) {
     bind(box);
   }
   function fishExtra(f) {
+    if ((key === 'games' || key === 'collectables') && f.k === 'name') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="aimg" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a><a class="btn ghost" id="aman" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Find ${key === 'games' ? 'manual or rules' : 'instructions'}</a></div><span class="note">These open Google in your browser. To keep a picture, press and hold it, save it, then choose it under ${key === 'games' ? 'Cover photo' : 'Photo'}. For a manual or rules PDF, open it, download it, then choose it under ${key === 'games' ? 'Manual or rules' : 'Manual or instructions'}.</span></div>`;
+    if (key === 'games' && f.k === 'dlc' && editing) { const mine = collsFor.filter(c => c.game && c.game === editing.name); return mine.length ? `<div class="col" style="gap:6px"><span class="sub">Collectables for this game</span><div class="list">${mine.map(c => `<a class="item" href="#/m/collectables/${c.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(c.name)}${c.qty && c.qty != 1 ? ' x ' + esc(c.qty) : ''}</span><span class="s">${esc([c.series, c.cond].filter(Boolean).join(', '))}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>` : ''; }
     if (key === 'appliances' && f.k === 'model') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="aimg" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a><a class="btn ghost" id="aman" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Find user manual</a></div><span class="note">These open Google in your browser, searching for the item, brand and model above. To keep a picture, press and hold it, save it, then choose it under Photo of the appliance. For the manual, open the PDF, download it, then choose it under Manual.</span></div>`;
     if (key !== 'fish') return '';
     if (f.k === 'name') return `<div class="col" style="gap:8px"><div class="row" style="gap:8px"><a class="btn ghost" id="gsearch" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Search Google</a><a class="btn ghost" id="gimages" target="_blank" rel="noopener" href="https://www.google.com/" style="flex:1;width:auto">Google Images</a></div><button type="button" class="btn ghost" id="lookup">Look up on Wikipedia</button><span class="note" id="lkmsg">Search Google opens the results in your browser. To use a picture from there, press and hold it, save it, then choose it under Photo. Wikipedia can fill in a photo and description for you.</span><div class="list" id="lkres"></div></div>`;
@@ -624,9 +631,9 @@ async function form(key, M, arg) {
       t.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey) return; e.preventDefault(); const c = t.closest('[data-li]'), k = c.dataset.li, i = [...c.querySelectorAll('.li-t')].indexOf(t); grab(box); v[k].splice(i + 1, 0, ''); draw(document); lfocus(k, i + 1); });
     });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
-    const aq = () => ['name', 'brand', 'model'].map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
-    const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the item, brand or model first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); });
-    const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the item, brand or model first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' user manual pdf'); });
+    const aq = () => (key === 'games' ? ['name', 'platform'] : key === 'collectables' ? ['name', 'series'] : ['name', 'brand', 'model']).map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
+    const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); });
+    const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + (key === 'games' ? (((box.querySelector('#f_platform') || {}).value || '') === 'Board game' ? ' rules pdf' : ' manual pdf') : key === 'collectables' ? ' instructions' : ' user manual pdf')); });
     const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });
     const gi = box.querySelector('#gimages'); if (gi) gi.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' aquarium'); });
     const lk = box.querySelector('#lookup'); if (lk) lk.addEventListener('click', async () => {
