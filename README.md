@@ -119,8 +119,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v49`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v49`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v50`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v50`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
