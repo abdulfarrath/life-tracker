@@ -7,7 +7,7 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 51;  // matches VERSION in sw.js
+const BUILD = 52;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -1064,3 +1064,8 @@ async function render(keepScroll) {
   new MutationObserver(() => prep(document)).observe(document.body, { childList: true, subtree: true });
   prep(document);
 })();
+
+/* After a pull-to-refresh the page can be left scrolled, which pushes the bottom bar out of view */
+window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+window.addEventListener('load', () => window.scrollTo(0, 0));
+window.addEventListener('resize', () => { if (window.scrollY) window.scrollTo(0, 0); });
