@@ -19,6 +19,6 @@
     { "name": "Add expense", "short_name": "Expense", "url": "./#/spend", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] },
     { "name": "Water reading", "short_name": "Water", "url": "./#/m/water/new", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] },
     { "name": "Grades", "short_name": "Grades", "url": "./#/grades", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] },
-    { "name": "Emergency numbers", "short_name": "Emergency", "url": "./#/m/emergency", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] }
+    { "name": "Work hours", "short_name": "Work", "url": "./#/hours", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] }
   ]
 }

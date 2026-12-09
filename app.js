@@ -8,7 +8,7 @@ import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
-const BUILD = 55;  // matches VERSION in sw.js
+const BUILD = 56;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -73,6 +73,7 @@ const dayLabel = s => {
 };
 const svg = (p, s = 24, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ICON = {
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   spend: '<path d="M3 7.5h16a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7.5L5.5 4H17"/><circle cx="16.5" cy="13.8" r="1.1"/>',
   food: '<path d="M7 3v7M4 3v5a3 3 0 0 0 6 0V3M7 10v11"/><path d="M17 21V3c-2.5 1.5-4 4.5-4 8h4"/>',
@@ -129,7 +130,7 @@ async function Home() {
   const top = sumBy(month, 'category')[0];
   const last = await db.getSetting('lastBackup', null);
   const stale = all.length && (!last || Date.now() - last > 14 * 864e5);
-  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts();
+  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts(), hc = await hr.homeCard();
   const tile = (href, t, n) => `<a class="tile" href="${href}"><span class="t">${t}</span><span class="s">${n ? n + ' saved' : 'Nothing yet'}</span></a>`;
   return { html: `
     <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
@@ -139,17 +140,16 @@ async function Home() {
       <div class="prog"><i style="width:${pct}%${left < 0 ? ';background:#E0605A' : ''}"></i></div>
       <span class="${left < 0 ? 'pill red' : 'pill green'}" style="align-self:flex-start">${left < 0 ? money(-left) + ' over budget' : money(left) + ' left, ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' to go'}</span>
     </div>
-    <div class="card"><span class="sub">Top category</span>
-      <div class="row between"><span class="big" style="font-size:22px">${top ? money(top[1]) : '-'}</span><span class="sub">${top ? esc(top[0]) + ', ' + Math.round(top[1] / spent * 100) + '%' : 'Nothing yet'}</span></div></div>
-    <div class="card"><div class="row between"><div class="col" style="min-width:0"><span class="sub">Last backed up</span><span class="t" style="font-size:18px;font-weight:700">${last ? fmtStamp(new Date(last)) : 'Never'}</span></div><button class="btn ghost" id="hbk" style="width:auto;flex:none;padding:0 16px">Back up now</button></div>${stale ? `<span class="pill amber" style="align-self:flex-start">${last ? 'Over 2 weeks ago' : 'Not backed up yet'}</span>` : ''}</div>
     <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
+    ${hc.html}
+    <div class="card"><div class="row between"><div class="col" style="min-width:0"><span class="sub">Last backed up</span><span class="t" style="font-size:18px;font-weight:700">${last ? fmtStamp(new Date(last)) : 'Never'}</span></div><button class="btn ghost" id="hbk" style="width:auto;flex:none;padding:0 16px">Back up now</button></div>${stale ? `<span class="pill amber" style="align-self:flex-start">${last ? 'Over 2 weeks ago' : 'Not backed up yet'}</span>` : ''}</div>
     ${att.length ? `<div class="col" style="gap:8px"><h2>Needs attention</h2><div class="list">${att.slice(0, 6).map(x => `<a class="item" href="${x.href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.s)}</span></span><span class="pill ${x.pill[1]}">${esc(x.pill[0])}</span></a>`).join('')}</div></div>` : ''}
     <div class="col" style="gap:8px"><h2>Your sections</h2><div class="tiles">
-      ${tile('#/grades', 'Grades', gcount)}${tile('#/cars', 'Cars', (cnt.cars || 0))}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/appliances', 'Appliances', cnt.appliances)}${tile('#/m/water', 'Water readings', cnt.water)}${tile('#/m/emergency', 'Emergency numbers', cnt.emergency)}
+      ${tile('#/grades', 'Grades', gcount)}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/water', 'Water readings', cnt.water)}
     </div></div>
     <div class="col"><h2>Latest expenses</h2></div>
     ${rows(all.slice(0, 3)) }`,
-  bind(root) { const b = root.querySelector('#hbk'); if (b) b.addEventListener('click', runBackup); } };
+  bind(root) { const b = root.querySelector('#hbk'); if (b) b.addEventListener('click', runBackup); hc.bind(root); } };
 }
 function rows(list) {
   if (!list.length) return '<div class="list"><div class="empty">No expenses yet. Tap Add expense to start.</div></div>';
@@ -363,7 +363,7 @@ async function More() {
   const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
-    { t: 'Work hours', s: 'Clock in and out, monthly hours and AWOL', href: '#/hours' },
+    { t: 'Cars', s: 'Your cars, services and parts', href: '#/cars', n: sum(['cars']) },
     { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
@@ -379,7 +379,7 @@ async function More() {
         ${link('#/categories', 'Categories', 'Add, rename or remove spending categories')}
         ${link('#/stores', 'Stores', 'Add, rename or merge stores and set their default category')}
       </div></div>
-    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Cars and Games are on the bottom bar.</span>
+    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Work hours and Games are on the bottom bar.</span>
       <div class="list">${secs.map(x => link(x.href, esc(x.t), esc(x.s) + (x.n ? ', ' + x.n + (x.u ? ' ' + x.u : ' saved') : ''))).join('')}</div></div>
     <div class="col" style="gap:8px"><h2>Data and privacy</h2>
       <div class="list">
@@ -407,7 +407,7 @@ async function Food() {
 async function Hub(name) {
   const cnt = await rec.counts();
   const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars' }[name] || name;
-  return { html: `${name === 'cars' ? '' : `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a>`}<h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
 }
 async function Games() {
   const cnt = await rec.counts();
@@ -1010,8 +1010,8 @@ function showLock() {
 
 /* ---------- router ---------- */
 const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
-const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
-const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
+const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['hours', 'Work', 'clock'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
+const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', hours: 'hours', games: 'games', mc: 'games' };
 async function render(keepScroll) {
   const [name, arg, arg2, arg3] = (location.hash.slice(2) || 'home').split('/');
   const fn = ROUTES[name] || Home;
@@ -1021,7 +1021,7 @@ async function render(keepScroll) {
   view.innerHTML = s.html;
   if (s.bind) s.bind(view);
   view.scrollTop = keepScroll === true ? top : 0;
-  const cur = name === 'hub' ? (arg === 'cars' ? 'cars' : 'more') : name === 'm' ? ({ cars: 'cars', games: 'games' }[(rec.MODS[arg] || {}).hub] || 'more') : (TAB_OF[name] || 'more');
+  const cur = name === 'hub' ? 'more' : name === 'm' ? ({ games: 'games' }[(rec.MODS[arg] || {}).hub] || 'more') : (TAB_OF[name] || 'more');
   $('#nav').innerHTML = TABS.map(([h, l, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${svg(ICON[i])}${l}</a>`).join('');
 }
 
