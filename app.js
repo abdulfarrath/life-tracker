@@ -8,7 +8,7 @@ import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
-const BUILD = 56;  // matches VERSION in sw.js
+const BUILD = 58;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];

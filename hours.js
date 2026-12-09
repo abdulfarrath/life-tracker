@@ -1,7 +1,7 @@
 // Work hours: clock in and out, lunch, AWOL, leave and public holidays, monthly summary.
 let H;
 export const init = h => { H = h; };
-export const DEF = { mt: 510, fr: 360, lunch: 30, cut: 900, lunchAfter: 300 };   // Mon-Thu 8:30, Fri 6:00, 30 min lunch off days longer than 5:00, a gap that ends before 15:00 counts as lunch
+export const DEF = { mt: 510, fr: 360, lunch: 30, cut: 900, lunchAfter: 0, lunchFri: false };   // Mon-Thu 8:30, Fri 6:00, 30 min lunch off every day worked, a gap that ends before 15:00 counts as lunch
 const pad = n => String(n).padStart(2, '0');
 export const hm = m => { const s = m < 0 ? '-' : ''; m = Math.abs(Math.round(m)); return `${s}${Math.floor(m / 60)}:${pad(m % 60)}`; };
 export const toMin = t => { if (!t || !/^\d{1,2}:\d{2}/.test(t)) return null; const [h, m] = t.split(':'); return +h * 60 + +m; };
@@ -36,8 +36,9 @@ export function calcDay(date, punches, credit, cfg, live) {
     const g = ss[i][0] - ss[i - 1][1]; if (g <= 0) continue;
     if (ss[i][0] <= cfg.cut) before += g; else after += g;     // back in before the cut-off: the gap is the lunch break
   }
-  const lunchUsed = Math.min(cfg.lunch, before);
-  const lunchLeft = req > 0 && present > (cfg.lunchAfter ?? 300) ? cfg.lunch - lunchUsed : 0;   // weekend hours have no lunch taken off and all count as extra
+  const lunch = dow(date) === 5 && !cfg.lunchFri ? 0 : cfg.lunch;   // no lunch is taken off on a Friday unless switched on
+  const lunchUsed = Math.min(lunch, before);
+  const lunchLeft = req > 0 && present > (cfg.lunchAfter ?? 0) ? lunch - lunchUsed : 0;   // weekend hours have no lunch taken off and all count as extra
   const net = Math.max(0, present - lunchLeft);
   const gapAwol = req > 0 ? before - lunchUsed + after : 0;                 // time out of the office beyond the lunch break
   const short = Math.max(0, req - net);
@@ -245,14 +246,15 @@ async function rules() {
       <span class="sub">Friday</span><div class="row" style="gap:10px">${f('frh', 'Hours', Math.floor(cfg.fr / 60))}${f('frm', 'Minutes', cfg.fr % 60)}</div></div>
     <div class="card"><h2>Lunch</h2><label class="f">Lunch break in minutes<input type="text" inputmode="numeric" id="lu" value="${cfg.lunch}"></label>
       <label class="f">If you are back in before this time, the gap counts as lunch${tin('id="cut"', pad(Math.floor(cfg.cut / 60)) + ":" + pad(cfg.cut % 60))}</label>
-      <label class="f">Lunch is only taken off days longer than (hours)<input type="text" inputmode="decimal" id="la" value="${cfg.lunchAfter / 60}"></label>
+      <label class="f">Take lunch off on Fridays<select id="lf"><option value="no"${cfg.lunchFri ? '' : ' selected'}>No</option><option value="yes"${cfg.lunchFri ? ' selected' : ''}>Yes</option></select></label>
+      <label class="f">Lunch is only taken off days longer than (hours, 0 = every day)<input type="text" inputmode="decimal" id="la" value="${cfg.lunchAfter / 60}"></label>
       <span class="note">Any time out of the office beyond the lunch break is counted as AWOL.</span></div>
     <button class="btn" id="sv">Save</button><button class="btn ghost" id="rs">Back to the standard rules</button>`,
   bind(root) {
     maskTimes(root);
     const g = id => parseInt(root.querySelector('#' + id).value, 10) || 0;
     root.querySelector('#sv').addEventListener('click', async () => {
-      const c = { mt: g('mth') * 60 + g('mtm'), fr: g('frh') * 60 + g('frm'), lunch: g('lu'), cut: toMin(root.querySelector('#cut').value) ?? DEF.cut, lunchAfter: Math.round((parseFloat(root.querySelector('#la').value.replace(',', '.')) || 0) * 60) };
+      const c = { mt: g('mth') * 60 + g('mtm'), fr: g('frh') * 60 + g('frm'), lunch: g('lu'), cut: toMin(root.querySelector('#cut').value) ?? DEF.cut, lunchFri: root.querySelector('#lf').value === 'yes', lunchAfter: Math.round((parseFloat(root.querySelector('#la').value.replace(',', '.')) || 0) * 60) };
       await H.db.setSetting('hoursCfg', c); H.toast('Saved'); location.hash = '#/hours';
     });
     root.querySelector('#rs').addEventListener('click', async () => { await H.db.setSetting('hoursCfg', { ...DEF }); H.toast('Standard rules restored'); location.hash = '#/hours'; });
