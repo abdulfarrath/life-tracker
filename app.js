@@ -7,7 +7,7 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 53;  // matches VERSION in sw.js
+const BUILD = 54;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -412,7 +412,7 @@ async function Games() {
   const it = (href, t, s, n, e) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
     <div class="list">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables, '\u{1F0CF}')}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games, '\u{1F3AE}')}</div>
-    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds, '\u{1F3E0}')}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner, '\u{1F525}')}${it('#/mc/dyes', 'Dyes', 'How to make every colour', 0, '\u{1F3A8}')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item', 0, '\u2728')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it', 0, '\u{1F356}')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect', 0, '\u{1F4BF}')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore', 0, '\u26CF\uFE0F')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds', 0, '\u{1F48E}')}</div></div>` };
+    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}${it('#/mc/dyes', 'Dyes', 'How to make every colour', 0)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item', 0)}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it', 0)}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect', 0)}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore', 0)}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds', 0)}${it('#/m/mctrades', 'Villager trades', 'What each villager wants and gives', cnt.mctrades)}${it('#/m/mcworlds', 'World pictures', 'The picture and seed for each world', cnt.mcworlds)}${it('#/mc/tips', 'World tips', 'Co-ordinates, chunks and the world picture', 0)}</div></div>` };
 }
 
 /* ---------- Import ---------- */
@@ -465,7 +465,7 @@ async function ImportScreen() {
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
   const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);
   const genericMap = (headers, M) => {
-    const h = headers.map(x => String(x ?? '').trim().toLowerCase()), map = {}, used = new Set();
+    const h = headers.map(x => String(x ?? '').replace(/\*/g, '').trim().toLowerCase()), map = {}, used = new Set();
     for (const f of M.fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect')) {
       let hit = -1;
       for (const n of [f.l.toLowerCase(), f.k.toLowerCase(), ...(f.syn || [])]) { const i = h.findIndex((x, j) => x === n && !used.has(j)); if (i >= 0) { hit = i; break; } }

@@ -235,7 +235,7 @@ export const MODS = {
     fields: [
       { k: 'name', l: 'Game', t: 'text', req: 1 },
       { k: 'platform', l: 'Platform', t: 'combo', sug: ['Board game', 'Phone', 'PC', 'PlayStation', 'Switch', 'Tablet', 'Xbox'] },
-      { k: 'status', l: 'Status', t: 'combo', def: 'Playing', sug: ['Playing', 'Finished', 'Backlog', 'Wishlist'] },
+      { k: 'brand', l: 'Creator or brand', t: 'combo', ph: 'e.g. Hasbro, Mojang', syn: ['creator', 'brand', 'publisher', 'maker'] },
       { k: 'store', l: 'Bought at', t: 'combo', src: 'stores' },
       { k: 'bought', l: 'Date bought', t: 'date' },
       { k: 'price', l: 'Price', t: 'money' },
@@ -246,7 +246,7 @@ export const MODS = {
     ],
     group: r => r.platform || 'Other platform',
     sort: (a, b) => a.name.localeCompare(b.name),
-    row: r => ({ t: r.name, s: [r.status, r.store, Array.isArray(r.dlc) && r.dlc.length ? r.dlc.length + ' DLC' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
+    row: r => ({ t: r.name, s: [r.brand, r.store, Array.isArray(r.dlc) && r.dlc.length ? r.dlc.length + ' DLC' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' }),
   },
   collectables: {
     title: 'Collectables', one: 'collectable', blurb: 'Cards, figures and sets', back: ['#/games', 'Games'], hub: 'games',
@@ -282,6 +282,39 @@ export const MODS = {
     group: r => r.world || 'No world',
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => { const has = v => v !== '' && v != null; return { t: r.name, s: [r.kind, r.dim !== 'Overworld' && r.dim, (has(r.x) || has(r.y) || has(r.z)) && `X ${r.x} Y ${r.y} Z ${r.z}`].filter(Boolean).join(', ') }; },
+  },
+  mctrades: {
+    title: 'Villager trades', one: 'trade', blurb: 'What each villager wants and gives, by job', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'Job', t: 'combo', req: 1, ph: 'e.g. Butcher - Smoker', syn: ['job'], sug: ['Armorer - Blast Furnace', 'Butcher - Smoker', 'Cartographer - Cartography Table', 'Cleric - Brewing Stand', 'Farmer - Composter', 'Fisherman - Barrel', 'Fletcher - Fletching Table', 'Leatherworker - Cauldron', 'Librarian - Lectern', 'Mason - Stonecutter', 'Shepherd - Loom', 'Toolsmith - Smithing Table', 'Weaponsmith - Grindstone'] },
+      { k: 'level', l: 'Level', t: 'combo', def: 'Novice', sug: ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master'] },
+      { k: 'wanted', l: 'Wanted', t: 'text', ph: 'e.g. Raw Chicken, or Emerald, Compass' },
+      { k: 'wantqty', l: 'Wanted qty', t: 'text', ph: 'e.g. 14, or 13, 1 in the same order', syn: ['wanted qty', 'wanted quantity', 'wanted amount', 'wanted...'] },
+      { k: 'given', l: 'Given', t: 'text', ph: 'e.g. Emerald' },
+      { k: 'qty', l: 'Qty given', t: 'number', def: '1', syn: ['qty', 'quantity', 'given qty'] },
+      { k: 'max', l: 'Max trades', t: 'number', syn: ['max', 'max uses'] },
+      { k: 'xp', l: 'XP', t: 'number' },
+    ],
+    group: r => r.name,
+    ginfo: rows => rows.length + (rows.length === 1 ? ' trade' : ' trades'),
+    sort: (a, b) => ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master'].indexOf(a.level) - ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master'].indexOf(b.level) || String(a.wanted).localeCompare(String(b.wanted)),
+    row: r => {
+      const w = String(r.wanted || '').split(',').map(x => x.trim()).filter(Boolean), q = String(r.wantqty || '').split(',').map(x => x.trim());
+      const want = w.map((x, i) => x + (q[i] && q[i] !== '1' ? ' x' + q[i] : '')).join(' + ') || '?';
+      const give = (r.given || '?') + (r.qty !== '' && r.qty != null && r.qty != 1 ? ' x' + r.qty : '');
+      return { t: `${want} for ${give}`, s: [r.max !== '' && r.max != null ? 'Max ' + r.max : '', r.xp !== '' && r.xp != null ? r.xp + ' XP' : ''].filter(Boolean).join(', '), pill: r.level ? { label: r.level, cls: r.level === 'Expert' || r.level === 'Master' ? 'green' : r.level === 'Journeyman' ? 'amber' : '' } : null };
+    },
+  },
+  mcworlds: {
+    title: 'World pictures', one: 'world', blurb: 'The picture and seed for each of your worlds', back: ['#/games', 'Games'], hub: 'games',
+    fields: [
+      { k: 'name', l: 'World', t: 'text', req: 1, ph: 'World name' },
+      { k: 'seed', l: 'Seed', t: 'text', ph: 'Type /seed in chat to get it' },
+      { k: 'photo', l: 'World picture (64 x 64 png)', t: 'file', accept: 'image/*' },
+      { k: 'notes', l: 'Notes', t: 'long' },
+    ],
+    sort: (a, b) => a.name.localeCompare(b.name),
+    row: r => ({ t: r.name, s: r.seed ? 'Seed ' + r.seed : '' }),
   },
   mcspawner: {
     title: 'Disabling spawners', one: 'spawner guide', blurb: 'Your own pictures and notes on switching spawners off', back: ['#/games', 'Games'], hub: 'games',
@@ -631,7 +664,7 @@ async function form(key, M, arg) {
       t.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey) return; e.preventDefault(); const c = t.closest('[data-li]'), k = c.dataset.li, i = [...c.querySelectorAll('.li-t')].indexOf(t); grab(box); v[k].splice(i + 1, 0, ''); draw(document); lfocus(k, i + 1); });
     });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
-    const aq = () => (key === 'games' ? ['name', 'platform'] : key === 'collectables' ? ['name', 'series'] : ['name', 'brand', 'model']).map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
+    const aq = () => (key === 'games' ? ['name', 'brand', 'platform'] : key === 'collectables' ? ['name', 'series'] : ['name', 'brand', 'model']).map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
     const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); });
     const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + (key === 'games' ? (((box.querySelector('#f_platform') || {}).value || '') === 'Board game' ? ' rules pdf' : ' manual pdf') : key === 'collectables' ? ' instructions' : ' user manual pdf')); });
     const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });

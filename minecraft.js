@@ -192,6 +192,19 @@ async function spawn() {
     <span class="note">Add your own pictures and notes with the button above, for example a screenshot of the torch layout that worked.</span>` };
 }
 
+async function tips() {
+  const n = (await H.db.getAll('records')).filter(r => r.mod === 'mcworlds').length;
+  return { html: `${back('#/games', 'Games')}<h1>World tips</h1>
+    <div class="card"><h2>Tips</h2><ul class="mctl">
+      <li>To view your co-ordinates, press the F3 key. Make sure reduced debug info is off in Options, Chat Settings.</li>
+      <li>Chunk borders = F3 + G</li>
+      <li>Add a hay bale underneath a campfire to make smoke signals.</li>
+      <li>Search for a chunk in your world:<ul><li>Type /seed in chat to get your seed.</li><li>Open <a class="link" href="https://www.chunkbase.com/apps/" target="_blank" rel="noopener">chunkbase.com/apps</a> and enter the seed.</li></ul></li></ul></div>
+    <div class="card"><h2>Change the picture on the Select World screen</h2><ol class="mctl">
+      <li>Create or download a png image of size 64 x 64.</li><li>Rename the png file to icon.png.</li><li>Open Minecraft.</li><li>Select the world and click the Edit button.</li><li>Click the Open World Folder button.</li><li>Replace the icon.png file with the one from step 1.</li></ol></div>
+    <a class="btn" href="#/m/mcworlds">Your world pictures and seeds${n ? ' (' + n + ')' : ''}</a>` };
+}
+
 export async function screen(a, b) {
   switch (a) {
     case 'ench': return b === undefined || b === '' ? enchList() : enchView(b);
@@ -201,6 +214,7 @@ export async function screen(a, b) {
     case 'discs': return discs();
     case 'food': return food();
     case 'spawn': return spawn();
+    case 'tips': return tips();
     default: return { html: '<h1>Not found</h1>' };
   }
 }
