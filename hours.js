@@ -1,7 +1,8 @@
 // Work hours: clock in and out, lunch, AWOL, leave and public holidays, monthly summary.
+import { readFile, parseDate, headerIndex } from './importer.js';
 let H;
 export const init = h => { H = h; };
-export const DEF = { mt: 510, fr: 360, lunch: 30, cut: 900, lunchAfter: 0, lunchFri: false };   // Mon-Thu 8:30, Fri 6:00, 30 min lunch off every day worked, a gap that ends before 15:00 counts as lunch
+export const DEF = { mt: 510, fr: 360, lunch: 30, cut: 900, lunchBy: 780, lunchFri: false };   // Mon-Thu 8:30, Fri 6:00, 30 min lunch off days you are still at work after 13:00, a gap that ends before 15:00 counts as lunch
 const pad = n => String(n).padStart(2, '0');
 export const hm = m => { const s = m < 0 ? '-' : ''; m = Math.abs(Math.round(m)); return `${s}${Math.floor(m / 60)}:${pad(m % 60)}`; };
 export const toMin = t => { if (!t || !/^\d{1,2}:\d{2}/.test(t)) return null; const [h, m] = t.split(':'); return +h * 60 + +m; };
@@ -36,9 +37,10 @@ export function calcDay(date, punches, credit, cfg, live) {
     const g = ss[i][0] - ss[i - 1][1]; if (g <= 0) continue;
     if (ss[i][0] <= cfg.cut) before += g; else after += g;     // back in before the cut-off: the gap is the lunch break
   }
-  const lunch = dow(date) === 5 && !cfg.lunchFri ? 0 : cfg.lunch;   // no lunch is taken off on a Friday unless switched on
+  const lunch = cfg.lunch, noOff = dow(date) === 5 && !cfg.lunchFri;   // on a Friday no lunch is taken off, but a gap still fills the lunch break first
   const lunchUsed = Math.min(lunch, before);
-  const lunchLeft = req > 0 && present > (cfg.lunchAfter ?? 0) ? lunch - lunchUsed : 0;   // weekend hours have no lunch taken off and all count as extra
+  const lastEnd = ss.reduce((m, s) => Math.max(m, s[1]), 0);
+  const lunchLeft = !noOff && req > 0 && present > 0 && (lunchUsed > 0 || lastEnd > (cfg.lunchBy ?? 780)) ? lunch - lunchUsed : 0;   // a day that ends before lunch time has no lunch taken off   // weekend hours have no lunch taken off and all count as extra
   const net = Math.max(0, present - lunchLeft);
   const gapAwol = req > 0 ? before - lunchUsed + after : 0;                 // time out of the office beyond the lunch break
   const short = Math.max(0, req - net);
@@ -92,11 +94,12 @@ const monthLabel = ym => `${MN[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
 const shiftMonth = (ym, n) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const sessText = p => (p || []).slice().sort((a, b) => (toMin(a.in) ?? 0) - (toMin(b.in) ?? 0)).map(s => `${s.in}-${s.out || '...'}`).join(', ');
 
-async function saveDay(date, punches, rec) {
+async function saveDay(date, punches, rec, note) {
   const clean = punches.filter(p => p.in).map(p => ({ in: p.in, out: p.out || '' }));
-  if (!clean.length) { if (rec) await H.db.del('records', rec.id); return; }
-  if (rec) await H.db.put('records', { ...rec, punches: clean, updated: Date.now() });
-  else await H.db.add('records', { mod: 'workday', date, punches: clean, created: Date.now(), updated: Date.now() });
+  const nt = note === undefined ? (rec ? rec.note || '' : '') : String(note).trim();
+  if (!clean.length && !nt) { if (rec) await H.db.del('records', rec.id); return; }
+  if (rec) await H.db.put('records', { ...rec, punches: clean, note: nt, updated: Date.now() });
+  else await H.db.add('records', { mod: 'workday', date, punches: clean, note: nt, created: Date.now(), updated: Date.now() });
 }
 
 async function clockNow() {
@@ -140,7 +143,7 @@ async function main() {
     else if (r.counted && c.effShort > 0) pill = `<span class="pill red">AWOL ${hm(c.effShort)}</span>`;
     else if (r.counted && c.surplus > 0) pill = `<span class="pill green">+${hm(c.surplus)}</span>`;
     else if (r.credited && c.credit > 0) pill = '<span class="pill">Leave</span>';
-    const sub = [r.rec ? sessText(r.rec.punches) : (r.counted ? 'No times captured' : ''), c.gapAwol ? `out beyond lunch ${hm(c.gapAwol)}` : '', c.bad ? 'check the times' : '', r.credited ? 'leave ' + hm(Math.min(r.credited, c.req || r.credited)) : ''].filter(Boolean).join(', ');
+    const sub = [r.rec ? sessText(r.rec.punches) : (r.counted ? 'No times captured' : ''), c.gapAwol ? `out beyond lunch ${hm(c.gapAwol)}` : '', c.bad ? 'check the times' : '', r.rec && r.rec.note ? 'Note: ' + r.rec.note.replace(/\s+/g, ' ') : '', r.credited ? 'leave ' + hm(Math.min(r.credited, c.req || r.credited)) : ''].filter(Boolean).join(', ');
     return `<a class="item" href="#/hours/day/${r.date}"><span class="col" style="flex:1;min-width:0"><span class="t">${DN[dow(r.date)]} ${dm(r.date)}</span><span class="s">${esc(sub)}</span></span><span class="col" style="align-items:flex-end;gap:4px"><b>${r.rec || r.counted ? hm(c.net) : ''}</b>${pill}</span></a>`;
   }).join('');
   const lv = data.leaves.filter(l => (l.to || l.from) >= `${HM}-01` && l.from <= `${HM}-31`).sort((a, b) => b.from.localeCompare(a.from));
@@ -155,6 +158,7 @@ async function main() {
     ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}
     <div class="col" style="gap:8px"><h2>Days</h2>${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Leave and public holidays</h2><a class="link" href="#/hours/leave/new">Add</a></div>${lvHtml ? `<div class="list">${lvHtml}</div>` : '<div class="empty">None this month.</div>'}</div>
+    <a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
     <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
   bind(root) {
     root.querySelector('#mp').addEventListener('click', () => { HM = shiftMonth(HM, -1); H.render(true); });
@@ -188,15 +192,15 @@ async function day(date) {
     };
     const draw = () => {
       box.innerHTML = `${p.map((s, i) => `<div class="nbk" data-r="${i}"><div class="row" style="gap:10px"><label class="f" style="flex:1;min-width:0">In${tin("data-in", s.in)}</label><label class="f" style="flex:1;min-width:0">Out${tin("data-out", s.out)}</label></div><button type="button" class="link" data-rm="${i}" style="align-self:flex-end">Remove</button></div>`).join('') || '<div class="empty">No times yet.</div>'}
-        <button type="button" class="btn ghost" id="add">+ Clock in / out</button><button class="btn" id="sv">Save</button>${rec ? '<button class="btn danger" id="del">Delete this day\'s times</button>' : ''}`;
-      box.querySelectorAll('input').forEach(i => i.addEventListener('input', calc));
+        <button type="button" class="btn ghost" id="add">+ Clock in / out</button><label class="f">Note for this day<textarea id="dn" rows="3" placeholder="For example: doctor at 10:00, worked from home">${esc(rec && rec.note || '')}</textarea></label><button class="btn" id="sv">Save</button>${rec ? '<button class="btn danger" id="del">Delete this day\'s times</button>' : ''}`;
+      box.querySelectorAll('input').forEach(i => i.addEventListener('input', () => setTimeout(calc, 0)));
       box.querySelector('#add').addEventListener('click', () => { grab(); p.push({ in: '', out: '' }); draw(); });
       box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { grab(); p.splice(+b.dataset.rm, 1); draw(); }));
       box.querySelector('#sv').addEventListener('click', async () => {
         grab(); const used = p.filter(x => x.in);
         for (const x of used) if (!/^\d{2}:\d{2}$/.test(x.in) || (x.out && !/^\d{2}:\d{2}$/.test(x.out))) { H.toast('Type the times like 07:30'); return; }
         for (const x of used) if (x.out && toMin(x.out) < toMin(x.in)) { H.toast('A clock out is earlier than its clock in'); return; }
-        await saveDay(date, used, rec); H.toast('Saved'); location.hash = '#/hours';
+        await saveDay(date, used, rec, box.querySelector('#dn').value); H.toast('Saved'); location.hash = '#/hours';
       });
       const d = box.querySelector('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete the times for this day?')) return; await H.db.del('records', rec.id); location.hash = '#/hours'; });
       calc();
@@ -247,17 +251,115 @@ async function rules() {
     <div class="card"><h2>Lunch</h2><label class="f">Lunch break in minutes<input type="text" inputmode="numeric" id="lu" value="${cfg.lunch}"></label>
       <label class="f">If you are back in before this time, the gap counts as lunch${tin('id="cut"', pad(Math.floor(cfg.cut / 60)) + ":" + pad(cfg.cut % 60))}</label>
       <label class="f">Take lunch off on Fridays<select id="lf"><option value="no"${cfg.lunchFri ? '' : ' selected'}>No</option><option value="yes"${cfg.lunchFri ? ' selected' : ''}>Yes</option></select></label>
-      <label class="f">Lunch is only taken off days longer than (hours, 0 = every day)<input type="text" inputmode="decimal" id="la" value="${cfg.lunchAfter / 60}"></label>
+      <label class="f">Lunch is only taken off if you were still at work after${'' }${tin('id="lb"', pad(Math.floor((cfg.lunchBy ?? 780) / 60)) + ':' + pad((cfg.lunchBy ?? 780) % 60))}</label>
       <span class="note">Any time out of the office beyond the lunch break is counted as AWOL.</span></div>
     <button class="btn" id="sv">Save</button><button class="btn ghost" id="rs">Back to the standard rules</button>`,
   bind(root) {
     maskTimes(root);
     const g = id => parseInt(root.querySelector('#' + id).value, 10) || 0;
     root.querySelector('#sv').addEventListener('click', async () => {
-      const c = { mt: g('mth') * 60 + g('mtm'), fr: g('frh') * 60 + g('frm'), lunch: g('lu'), cut: toMin(root.querySelector('#cut').value) ?? DEF.cut, lunchFri: root.querySelector('#lf').value === 'yes', lunchAfter: Math.round((parseFloat(root.querySelector('#la').value.replace(',', '.')) || 0) * 60) };
+      const c = { mt: g('mth') * 60 + g('mtm'), fr: g('frh') * 60 + g('frm'), lunch: g('lu'), cut: toMin(root.querySelector('#cut').value) ?? DEF.cut, lunchFri: root.querySelector('#lf').value === 'yes', lunchBy: toMin(root.querySelector('#lb').value) ?? DEF.lunchBy };
       await H.db.setSetting('hoursCfg', c); H.toast('Saved'); location.hash = '#/hours';
     });
     root.querySelector('#rs').addEventListener('click', async () => { await H.db.setSetting('hoursCfg', { ...DEF }); H.toast('Standard rules restored'); location.hash = '#/hours'; });
+  } };
+}
+
+/* ---------- import history ---------- */
+const parseClock = v => {
+  if (typeof v === 'number') { const f = v - Math.floor(v); return f > 0 || v === 0 ? Math.round(f * 1440) % 1440 : null; }
+  const s = String(v ?? '').trim(); let m;
+  if ((m = s.match(/(\d{1,2})\s*[:h.]\s*(\d{2})/i))) return +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+  if ((m = s.match(/^(\d{3,4})$/))) { const d = m[1].padStart(4, '0'); return +d.slice(0, 2) < 24 && +d.slice(2) < 60 ? +d.slice(0, 2) * 60 + +d.slice(2) : null; }
+  return null;
+};
+const parseSpan = v => {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v < 1 ? Math.round(v * 1440) : Math.round(v * 60);     // 0.1 = 2:24 as an Excel time, 2 = 2 hours
+  const s = String(v).trim(); let m;
+  if ((m = s.match(/^(\d{1,2}):(\d{2})/))) return +m[1] * 60 + +m[2];
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*h(?:ours?)?\s*(?:(\d+)\s*m(?:in\w*)?)?$/i))) return Math.round(parseFloat(m[1].replace(',', '.')) * 60) + (+m[2] || 0);
+  if ((m = s.match(/^(\d+)\s*m(?:in\w*)?$/i))) return +m[1];
+  if ((m = s.match(/^\d+(?:[.,]\d+)?$/))) return Math.round(parseFloat(s.replace(',', '.')) * 60);
+  return NaN;
+};
+const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const KINDNAMES = ['Annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
+const findCol = (hdr, names) => { const h = hdr.map(x => String(x ?? '').replace(/\*/g, '').trim().toLowerCase()); for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
+
+/* Reads the sheets of a file into work days and leave. Nothing is saved here. */
+export function parseSheets(sheets) {
+  const days = {}, notes = {}, leaves = [], errs = [];
+  for (const sh of sheets) {
+    if (/^read ?me/i.test(sh.name)) continue;
+    const hi = headerIndex(sh.rows), hdr = sh.rows[hi] || [], data = sh.rows.slice(hi + 1);
+    const cDate = findCol(hdr, ['date', 'day']), cIn = findCol(hdr, ['clock in', 'in', 'time in', 'start', 'start time', 'arrive', 'arrival']), cNote = findCol(hdr, ['notes', 'note', 'comment', 'comments']), cOut = findCol(hdr, ['clock out', 'out', 'time out', 'end', 'end time', 'depart', 'departure']);
+    if (cDate >= 0 && cIn >= 0 && cOut >= 0) {
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const date = parseDate(r[cDate]), a = parseClock(r[cIn]), b = parseClock(r[cOut]);
+        if (!date) { errs.push(`${sh.name} row ${r.n}: the date is not clear`); continue; }
+        if (a == null) { errs.push(`${sh.name} row ${r.n}: the clock in time is not clear`); continue; }
+        if (b == null && String(r[cOut] ?? '').trim() !== '') { errs.push(`${sh.name} row ${r.n}: the clock out time is not clear`); continue; }
+        if (b != null && b < a) { errs.push(`${sh.name} row ${r.n}: the clock out is before the clock in`); continue; }
+        (days[date] = days[date] || []).push({ in: hhmm(a), out: b == null ? '' : hhmm(b) });
+        const nn = cNote >= 0 ? String(r[cNote] ?? '').trim() : ''; if (nn) notes[date] = notes[date] ? notes[date] + (notes[date].includes(nn) ? '' : '; ' + nn) : nn;
+      }
+      continue;
+    }
+    const cType = findCol(hdr, ['type', 'kind', 'leave type', 'reason']), cFrom = findCol(hdr, ['from', 'from date', 'start date', 'first day', 'date']), cTo = findCol(hdr, ['to', 'to date', 'end date', 'last day']), cLen = findCol(hdr, ['time off', 'time off (hh:mm)', 'hours', 'duration', 'length']);
+    if (cFrom >= 0 && (cType >= 0 || cLen >= 0)) {
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const from = parseDate(r[cFrom]), to = cTo >= 0 ? parseDate(r[cTo]) : '', len = cLen >= 0 ? parseSpan(r[cLen]) : null;
+        if (!from) { errs.push(`${sh.name} row ${r.n}: the date is not clear`); continue; }
+        if (len != null && !(len > 0)) { errs.push(`${sh.name} row ${r.n}: the time off is not clear`); continue; }
+        if (to && to < from) { errs.push(`${sh.name} row ${r.n}: the last day is before the first day`); continue; }
+        const t = String(cType >= 0 ? r[cType] : '').trim().toLowerCase();
+        const kind = KINDNAMES.find(k => k.toLowerCase() === t) || (/public|holiday/.test(t) ? 'Public holiday' : /sick/.test(t) ? 'Sick leave' : /famil/.test(t) ? 'Family responsibility' : /study|exam/.test(t) ? 'Study leave' : /annual|leave|vacation/.test(t) ? 'Annual leave' : 'Other');
+        leaves.push({ kind, from, to: len != null || to === from ? '' : to, mins: len != null ? len : null });
+      }
+      continue;
+    }
+    errs.push(`Sheet "${sh.name}": I could not find the columns. A times sheet needs Date, Clock in and Clock out. A leave sheet needs Type and From.`);
+  }
+  return { days, notes, leaves, errs };
+}
+
+async function importScreen() {
+  const data = await loadAll(), haveDay = new Set(data.days.map(d => d.date));
+  const haveLeave = new Set(data.leaves.map(l => [l.kind, l.from, l.to || '', l.mins ?? ''].join('|')));
+  let parsed = null;
+  return { html: `${back('#/hours', 'Work hours')}<h1>Import work times</h1>
+    <div class="card"><h2>1. Get the template</h2><span class="note">The Work times sheet has one row for each clock in and out: Date, Clock in, Clock out. If you clocked in and out twice in a day, use two rows with the same date. The Leave sheet is for leave and public holidays.</span>
+      <a class="btn ghost" href="Life-Tracker-workhours-template.xlsx" download>Download the Excel template</a></div>
+    <div class="card"><h2>2. Choose your file</h2><button class="btn" id="pk">Choose an Excel or CSV file</button><input type="file" id="fl" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+    <div id="sm"></div>`,
+  bind(root) {
+    const sm = root.querySelector('#sm');
+    root.querySelector('#pk').addEventListener('click', () => root.querySelector('#fl').click());
+    root.querySelector('#fl').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { parsed = parseSheets(await readFile(f)); } catch (err) { H.toast(err.message || 'Could not read that file'); return; }
+      const newDays = Object.keys(parsed.days).filter(d => !haveDay.has(d)), skipDays = Object.keys(parsed.days).length - newDays.length;
+      const newLeave = parsed.leaves.filter(l => !haveLeave.has([l.kind, l.from, l.to || '', l.mins ?? ''].join('|')));
+      const sessions = newDays.reduce((n, d) => n + parsed.days[d].length, 0);
+      parsed.newDays = newDays; parsed.newLeave = newLeave;
+      const nothing = !newDays.length && !newLeave.length;
+      sm.innerHTML = `<div class="card"><h2>3. Check the summary</h2>
+        <div class="kv"><span>Days to add</span><b>${newDays.length}</b></div><div class="kv"><span>Clock in and out pairs</span><b>${sessions}</b></div><div class="kv"><span>Leave and holiday entries</span><b>${newLeave.length}</b></div>
+        ${skipDays ? `<span class="note">${skipDays} day${skipDays === 1 ? '' : 's'} already captured in the app will be skipped, so nothing is overwritten.</span>` : ''}
+        ${parsed.leaves.length - newLeave.length ? `<span class="note">${parsed.leaves.length - newLeave.length} leave entr${parsed.leaves.length - newLeave.length === 1 ? 'y is' : 'ies are'} already saved and will be skipped.</span>` : ''}
+        ${parsed.errs.length ? `<span class="pill red" style="align-self:flex-start">${parsed.errs.length} row${parsed.errs.length === 1 ? '' : 's'} skipped</span><span class="note">${parsed.errs.slice(0, 6).map(x => H.esc(x)).join('<br>')}${parsed.errs.length > 6 ? '<br>and ' + (parsed.errs.length - 6) + ' more' : ''}</span>` : ''}
+        <button class="btn big" id="go" ${nothing ? 'disabled' : ''}>Import ${newDays.length} day${newDays.length === 1 ? '' : 's'}${newLeave.length ? ' and ' + newLeave.length + ' leave' : ''}</button></div>`;
+      sm.querySelector('#go').addEventListener('click', async () => {
+        const now = Date.now();
+        for (const d of newDays) await H.db.add('records', { mod: 'workday', date: d, punches: parsed.days[d].sort((a, b) => a.in.localeCompare(b.in)), note: parsed.notes[d] || '', created: now, updated: now });
+        for (const l of newLeave) await H.db.add('records', { mod: 'leave', ...l, created: now, updated: now });
+        const all = [...newDays, ...newLeave.map(l => l.from)].sort(); if (all.length) HM = all[all.length - 1].slice(0, 7);
+        H.toast('Imported'); location.hash = '#/hours';
+      });
+    });
   } };
 }
 
@@ -266,6 +368,7 @@ export async function screen(a, b, c) {
     case 'day': return day(b);
     case 'leave': return leave(b || 'new', c);
     case 'rules': return rules();
+    case 'import': return importScreen();
     default: return main();
   }
 }

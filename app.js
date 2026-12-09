@@ -8,7 +8,7 @@ import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
-const BUILD = 58;  // matches VERSION in sw.js
+const BUILD = 60;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -463,7 +463,7 @@ async function ImportScreen() {
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
   const GEN_SKIP = ['appliances', 'water', 'notes'];
-  const KINDS = [['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
+  const KINDS = [['hours', 'Work hours (clock ins, outs and leave)'], ['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
   const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);
   const genericMap = (headers, M) => {
@@ -749,7 +749,7 @@ async function ImportScreen() {
     });
   }
   function bindKind(box, root) {
-    $('#kind', box).addEventListener('change', e => { st.kind = e.target.value; if (st.sheets) { st.si = firstUse(); setup(); } draw(root); });
+    $('#kind', box).addEventListener('change', e => { if (e.target.value === 'hours') { location.hash = '#/hours/import'; return; } st.kind = e.target.value; if (st.sheets) { st.si = firstUse(); setup(); } draw(root); });
   }
   function bindPick(box) {
     $('#pick', box).addEventListener('click', () => $('#file', box).click());
