@@ -7,7 +7,8 @@ import * as gr from './grades.js';
 import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
-const BUILD = 54;  // matches VERSION in sw.js
+import * as hr from './hours.js';
+const BUILD = 55;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -362,6 +363,7 @@ async function More() {
   const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
+    { t: 'Work hours', s: 'Clock in and out, monthly hours and AWOL', href: '#/hours' },
     { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
@@ -1007,7 +1009,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['cars', 'Cars', 'cars'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', cars: 'cars', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1031,6 +1033,7 @@ async function render(keepScroll) {
   mc.init({ esc, svg, ICON, db });
   kt.init({ esc, svg, ICON });
   nt.init({ esc, svg, ICON, db, toast, today, shrink });
+  hr.init({ esc, svg, ICON, db, toast, today, render });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
