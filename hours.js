@@ -67,7 +67,10 @@ const maskTimes = root => {
   root.addEventListener('focusout', e => { const t = e.target; if (t.classList && t.classList.contains('tmask')) t.value = fixTime(t.value); });
 };
 const loadCfg = async () => ({ ...DEF, ...(await H.db.getSetting('hoursCfg', {})) });
-const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby') }; };
+const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby'), ots: l.filter(r => r.mod === 'overtime') }; };
+/* Overtime: Mon to Fri x1.5, Saturday first 5 hours x1.5 then x2, Sunday x2. Returns minutes at each rate for one date's entries. */
+export const otSplit = (date, entries) => { let t = 0, a = 0, b = 0; const d = dow(date); for (const e of entries.slice().sort((p, q) => (toMin(p.from) ?? 0) - (toMin(q.from) ?? 0))) { const m = Math.max(0, (toMin(e.to) ?? 0) - (toMin(e.from) ?? 0)); if (d === 0) b += m; else if (d === 6) { const lo = Math.max(0, Math.min(m, 300 - t)); a += lo; b += m - lo; t += m; } else a += m; } return { x15: a, x2: b }; };
+export const otMonth = (ym, ots) => { const by = {}; ots.filter(o => o.date.startsWith(ym)).forEach(o => (by[o.date] = by[o.date] || []).push(o)); return Object.entries(by).reduce((n, [d, e]) => { const r = otSplit(d, e); return { x15: n.x15 + r.x15, x2: n.x2 + r.x2 }; }, { x15: 0, x2: 0 }); };
 /* number of days of month ym (YYYY-MM) that fall inside any stand by period */
 export const standDays = (ym, stands) => { const [y, mo] = ym.split('-').map(Number), last = new Date(y, mo, 0).getDate(); let n = 0; for (let d = 1; d <= last; d++) { const date = `${ym}-${pad(d)}`; if (stands.some(x => x.from <= date && (x.to || x.from) >= date)) n++; } return n; };
 
@@ -152,16 +155,20 @@ async function main() {
   const lvHtml = lv.map(l => `<a class="item" href="#/hours/leave/${l.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(l.kind)}</span><span class="s">${dmy(l.from)}${l.to && l.to !== l.from ? ' to ' + dmy(l.to) : ''}</span></span><span class="pill">${l.mins != null && l.mins !== '' ? hm(+l.mins) : (l.to && l.to !== l.from ? 'Days' : 'Full day')}</span></a>`).join('');
   const sb = data.stands.filter(x => (x.to || x.from) >= `${HM}-01` && x.from <= `${HM}-31`).sort((a, b) => b.from.localeCompare(a.from));
   const sbHtml = sb.map(x => `<a class="item" href="#/hours/stand/${x.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(x.from)}${x.to && x.to !== x.from ? ' to ' + dmy(x.to) : ''}</span><span class="s">${esc(x.note || '')}</span></span><span class="pill">${Math.round((parse(x.to || x.from) - parse(x.from)) / 864e5) + 1} day${x.to && x.to !== x.from ? 's' : ''}</span></a>`).join('');
+  const otm = otMonth(HM, data.ots);
+  const otl = data.ots.filter(o => o.date.startsWith(HM)).sort((a, b) => b.date.localeCompare(a.date) || b.from.localeCompare(a.from));
+  const otHtml = otl.map(o => { const r = otSplit(o.date, [o]), d = toMin(o.to) - toMin(o.from), sat = dow(o.date) === 6; return `<a class="item" href="#/hours/ot/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(o.date)}, ${o.from} to ${o.to}</span><span class="s">${esc(o.note || '')}</span></span><span class="pill">${hm(d)}${sat ? '' : dow(o.date) === 0 ? ' x2' : ' x1.5'}</span></a>`; }).join('');
   const bal = t.bal;
   return { html: `<h1>Work hours</h1>${todayCard}${otherDay}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
     <div class="card"><span class="sub">${bal < 0 ? 'AWOL still to work back' : 'Ahead of the required hours'}</span><span class="big" style="color:var(--${bal < 0 ? 'red' : 'green-text'})">${hm(Math.abs(bal))}</span>
       <div class="kv"><span>Required</span><b>${hm(t.req)}</b></div><div class="kv"><span>Worked (lunch taken off)</span><b>${hm(t.net)}</b></div><div class="kv"><span>Leave and public holidays</span><b>${hm(t.credit)}</b></div>
-      <div class="kv"><span>Short (AWOL)</span><b>${hm(t.short)}</b></div><div class="kv"><span>Extra worked</span><b>${hm(t.extra)}</b></div><div class="kv"><span>Days on stand by</span><b>${standDays(HM, data.stands)}</b></div>
+      <div class="kv"><span>Short (AWOL)</span><b>${hm(t.short)}</b></div><div class="kv"><span>Extra worked</span><b>${hm(t.extra)}</b></div><div class="kv"><span>Days on stand by</span><b>${standDays(HM, data.stands)}</b></div><div class="kv"><span>Overtime x1.5</span><b>${hm(otm.x15)}</b></div><div class="kv"><span>Overtime x2</span><b>${hm(otm.x2)}</b></div>
       <span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Includes today so far. Extra time on other days works off AWOL time.` : 'Clock in or add your times to start.'}</span></div>
     ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}
     <div class="col" style="gap:8px"><h2>Days</h2>${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Leave and public holidays</h2><a class="link" href="#/hours/leave/new">Add</a></div>${lvHtml ? `<div class="list">${lvHtml}</div>` : '<div class="empty">None this month.</div>'}</div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Overtime</h2><a class="link" href="#/hours/ot/new">Add</a></div>${otHtml ? `<div class="list">${otHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Overtime does not change your hours and does not fill AWOL. Weekdays x1.5, Saturday the first 5 hours x1.5 then x2, Sunday x2. Add one entry for each start and end time.</span></div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Stand by</h2><a class="link" href="#/hours/stand/new">Add</a></div>${sbHtml ? `<div class="list">${sbHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Stand by does not change your hours. It only counts the days.</span></div>
     <a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
     <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
@@ -270,6 +277,36 @@ async function rules() {
   } };
 }
 
+/* ---------- overtime ---------- */
+async function overtime(id, pre) {
+  const { esc } = H, data = await loadAll(), ex = id === 'new' ? null : data.ots.find(l => l.id === +id);
+  if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours', 'Work hours') };
+  const v = ex ? { ...ex } : { date: /^\d{4}-\d{2}-\d{2}$/.test(pre || '') ? pre : H.today(), from: '', to: '', note: '' };
+  return { html: `${back('#/hours', 'Work hours')}<h1>${ex ? 'Edit overtime' : 'Add overtime'}</h1>
+    <div class="col" style="gap:14px">
+      <label class="f">Date<input type="date" id="od" value="${esc(v.date)}"></label>
+      <div class="row" style="gap:10px"><label class="f" style="flex:1;min-width:0">Start${tin('id="of"', v.from)}</label><label class="f" style="flex:1;min-width:0">End${tin('id="ot"', v.to)}</label></div>
+      <label class="f">Note (optional)<input type="text" id="on" value="${esc(v.note || '')}" autocomplete="off"></label>
+      <span class="note" id="op"></span>
+      <span class="note">Add another entry for a second period on the same day. Overtime never fills AWOL and does not count as hours worked.</span>
+      <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
+  bind(root) {
+    const $ = s => root.querySelector(s); maskTimes(root);
+    const prev = () => { const a = toMin(fixTime($('#of').value)), b = toMin(fixTime($('#ot').value)), d = $('#od').value; $('#op').textContent = a != null && b != null && b > a && d ? (() => { const others = data.ots.filter(o => o.date === d && (!ex || o.id !== ex.id)), r = otSplit(d, [...others, { from: fixTime($('#of').value), to: fixTime($('#ot').value) }]), q = otSplit(d, others); const x = r.x15 - q.x15, y = r.x2 - q.x2; return `This entry: ${x ? hm(x) + ' at x1.5' : ''}${x && y ? ' and ' : ''}${y ? hm(y) + ' at x2' : ''}.`; })() : ''; };
+    ['#of', '#ot', '#od'].forEach(s => { $(s).addEventListener('input', () => setTimeout(prev, 0)); $(s).addEventListener('change', prev); }); prev();
+    $('#sv').addEventListener('click', async () => {
+      const date = $('#od').value, from = fixTime($('#of').value), to = fixTime($('#ot').value);
+      if (!date) { H.toast('Choose the date'); return; }
+      if (toMin(from) == null || toMin(to) == null) { H.toast('Enter the start and end time'); return; }
+      if (toMin(to) <= toMin(from)) { H.toast('The end must be after the start'); return; }
+      const o = { mod: 'overtime', date, from, to, note: $('#on').value.trim(), updated: Date.now() };
+      if (ex) await H.db.put('records', { ...ex, ...o }); else await H.db.add('records', { ...o, created: Date.now() });
+      HM = date.slice(0, 7); H.toast('Saved'); location.hash = '#/hours';
+    });
+    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this overtime?')) return; await H.db.del('records', ex.id); location.hash = '#/hours'; });
+  } };
+}
+
 /* ---------- stand by ---------- */
 async function stand(id) {
   const { esc } = H, data = await loadAll(), ex = id === 'new' ? null : data.stands.find(l => l.id === +id);
@@ -320,11 +357,23 @@ const findCol = (hdr, names) => { const h = hdr.map(x => String(x ?? '').replace
 
 /* Reads the sheets of a file into work days and leave. Nothing is saved here. */
 export function parseSheets(sheets) {
-  const days = {}, notes = {}, leaves = [], stands = [], errs = [];
+  const days = {}, notes = {}, leaves = [], stands = [], ots = [], errs = [];
   for (const sh of sheets) {
     if (/^read ?me/i.test(sh.name)) continue;
     const hi = headerIndex(sh.rows), hdr = sh.rows[hi] || [], data = sh.rows.slice(hi + 1);
     const cDate = findCol(hdr, ['date', 'day']), cIn = findCol(hdr, ['clock in', 'in', 'time in', 'start', 'start time', 'arrive', 'arrival']), cNote = findCol(hdr, ['notes', 'note', 'comment', 'comments']), cOut = findCol(hdr, ['clock out', 'out', 'time out', 'end', 'end time', 'depart', 'departure']);
+    if (/overtime|over ?time/i.test(sh.name)) {
+      const oN = findCol(hdr, ['note', 'notes', 'comment']);
+      if (cDate < 0 || cIn < 0 || cOut < 0) { errs.push(`Sheet "${sh.name}": I could not find the Date, Start and End columns.`); continue; }
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const date = parseDate(r[cDate]), a = parseClock(r[cIn]), b = parseClock(r[cOut]);
+        if (!date) { errs.push(`${sh.name} row ${r.n}: the date is not clear`); continue; }
+        if (a == null || b == null || b <= a) { errs.push(`${sh.name} row ${r.n}: the start and end times are not clear`); continue; }
+        ots.push({ date, from: hhmm(a), to: hhmm(b), note: oN >= 0 ? String(r[oN] ?? '').trim() : '' });
+      }
+      continue;
+    }
     if (cDate >= 0 && cIn >= 0 && cOut >= 0) {
       for (const r of data) {
         if (r.every(x => x === '' || x == null)) continue;
@@ -366,7 +415,7 @@ export function parseSheets(sheets) {
     }
     errs.push(`Sheet "${sh.name}": I could not find the columns. A times sheet needs Date, Clock in and Clock out. A leave sheet needs Type and From.`);
   }
-  return { days, notes, leaves, stands, errs };
+  return { days, notes, leaves, stands, ots, errs };
 }
 
 async function importScreen() {
@@ -389,19 +438,21 @@ async function importScreen() {
       const sessions = newDays.reduce((n, d) => n + parsed.days[d].length, 0);
       parsed.newDays = newDays; parsed.newLeave = newLeave;
       const haveStand = new Set(data.stands.map(x => x.from + '|' + (x.to || ''))); const newStands = parsed.stands.filter(x => !haveStand.has(x.from + '|' + (x.to || ''))); parsed.newStands = newStands;
-      const nothing = !newDays.length && !newLeave.length && !newStands.length;
+      const haveOt = new Set(data.ots.map(x => x.date + '|' + x.from + '|' + x.to)); const newOts = parsed.ots.filter(x => !haveOt.has(x.date + '|' + x.from + '|' + x.to)); parsed.newOts = newOts;
+      const nothing = !newDays.length && !newLeave.length && !newStands.length && !newOts.length;
       sm.innerHTML = `<div class="card"><h2>3. Check the summary</h2>
-        <div class="kv"><span>Days to add</span><b>${newDays.length}</b></div><div class="kv"><span>Clock in and out pairs</span><b>${sessions}</b></div><div class="kv"><span>Leave and holiday entries</span><b>${newLeave.length}</b></div><div class="kv"><span>Stand by periods</span><b>${newStands.length}</b></div>
+        <div class="kv"><span>Days to add</span><b>${newDays.length}</b></div><div class="kv"><span>Clock in and out pairs</span><b>${sessions}</b></div><div class="kv"><span>Leave and holiday entries</span><b>${newLeave.length}</b></div><div class="kv"><span>Stand by periods</span><b>${newStands.length}</b></div><div class="kv"><span>Overtime entries</span><b>${newOts.length}</b></div>
         ${skipDays ? `<span class="note">${skipDays} day${skipDays === 1 ? '' : 's'} already captured in the app will be skipped, so nothing is overwritten.</span>` : ''}
         ${parsed.leaves.length - newLeave.length ? `<span class="note">${parsed.leaves.length - newLeave.length} leave entr${parsed.leaves.length - newLeave.length === 1 ? 'y is' : 'ies are'} already saved and will be skipped.</span>` : ''}
         ${parsed.errs.length ? `<span class="pill red" style="align-self:flex-start">${parsed.errs.length} row${parsed.errs.length === 1 ? '' : 's'} skipped</span><span class="note">${parsed.errs.slice(0, 6).map(x => H.esc(x)).join('<br>')}${parsed.errs.length > 6 ? '<br>and ' + (parsed.errs.length - 6) + ' more' : ''}</span>` : ''}
-        <button class="btn big" id="go" ${nothing ? 'disabled' : ''}>Import ${newDays.length} day${newDays.length === 1 ? '' : 's'}${newLeave.length ? ' and ' + newLeave.length + ' leave' : ''}${newStands.length ? ' and ' + newStands.length + ' stand by' : ''}</button></div>`;
+        <button class="btn big" id="go" ${nothing ? 'disabled' : ''}>Import ${newDays.length} day${newDays.length === 1 ? '' : 's'}${newLeave.length ? ' and ' + newLeave.length + ' leave' : ''}${newStands.length ? ' and ' + newStands.length + ' stand by' : ''}${newOts.length ? ' and ' + newOts.length + ' overtime' : ''}</button></div>`;
       sm.querySelector('#go').addEventListener('click', async () => {
         const now = Date.now();
         for (const d of newDays) await H.db.add('records', { mod: 'workday', date: d, punches: parsed.days[d].sort((a, b) => a.in.localeCompare(b.in)), note: parsed.notes[d] || '', created: now, updated: now });
         for (const l of newLeave) await H.db.add('records', { mod: 'leave', ...l, created: now, updated: now });
         for (const x of newStands) await H.db.add('records', { mod: 'standby', ...x, created: now, updated: now });
-        const all = [...newDays, ...newLeave.map(l => l.from), ...newStands.map(l => l.from)].sort(); if (all.length) HM = all[all.length - 1].slice(0, 7);
+        for (const x of newOts) await H.db.add('records', { mod: 'overtime', ...x, created: now, updated: now });
+        const all = [...newDays, ...newLeave.map(l => l.from), ...newStands.map(l => l.from), ...newOts.map(l => l.date)].sort(); if (all.length) HM = all[all.length - 1].slice(0, 7);
         H.toast('Imported'); location.hash = '#/hours';
       });
     });
@@ -413,6 +464,7 @@ export async function screen(a, b, c) {
     case 'day': return day(b);
     case 'leave': return leave(b || 'new', c);
     case 'stand': return stand(b || 'new');
+    case 'ot': return overtime(b || 'new', c);
     case 'rules': return rules();
     case 'import': return importScreen();
     default: return main();

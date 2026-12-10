@@ -116,6 +116,7 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 - **Leave and public holidays** fill the AWOL time, from a few minutes to whole days.
 - **Today in the summary:** once you have clocked in, today counts in the month summary right away (it updates as the clock runs), so you can see whether you are still short or OK to leave. The Work screen is a bottom bar tab, so it has no back link.
 - **Stand by:** on the Work screen, Stand by > Add: choose the first and last day (weekends count). The month summary shows Days on stand by. It has no effect on your hours.
+- **Overtime:** Work > Overtime > Add: date, start and end time (HH:mm); add one entry for each period, so a day can have several. It does not change your hours and never fills AWOL. Weekdays are x1.5, Saturday the first 5 hours of the day are x1.5 and the rest x2, Sunday is x2. The month summary shows the total at x1.5 and the total at x2. Public holidays are not treated specially. The import template has an optional Overtime sheet (Date, Start, End, Note).
 - **Leave types** include Unpaid annual leave (it fills the time like other leave).
 - **Notes:** every day has a Note box. The note shows under the day in the month list.
 - **Import history:** Work > Import work times (or More > Import > Work hours). Download the template: the Work times sheet has Date, Clock in, Clock out and an optional Notes column (one row per clock in and out, same date twice for two pairs). The Leave sheet has Type, From, To and Time off (hh:mm). An optional Stand by sheet has From, To and Note. Days already saved in the app are skipped, so nothing is overwritten.
@@ -140,8 +141,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v64`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v64`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v65`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v65`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
