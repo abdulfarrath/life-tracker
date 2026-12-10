@@ -8,7 +8,8 @@ import * as mc from './minecraft.js';
 import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
-const BUILD = 60;  // matches VERSION in sw.js
+import * as md from './medical.js';
+const BUILD = 62;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -365,6 +366,7 @@ async function More() {
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
     { t: 'Cars', s: 'Your cars, services and parts', href: '#/cars', n: sum(['cars']) },
     { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
+    { t: 'Medical', s: 'Claims, medical savings and wellness day', href: '#/medical', n: await md.counts() },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
@@ -463,7 +465,7 @@ async function ImportScreen() {
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
   const GEN_SKIP = ['appliances', 'water', 'notes'];
-  const KINDS = [['hours', 'Work hours (clock ins, outs and leave)'], ['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
+  const KINDS = [['hours', 'Work hours (clock ins, outs, leave and stand by)'], ['medclaims', 'Medical aid claims'], ['medsavings', 'Medical savings'], ['wellness', 'Wellness day results'], ['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
   const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);
   const genericMap = (headers, M) => {
@@ -749,7 +751,7 @@ async function ImportScreen() {
     });
   }
   function bindKind(box, root) {
-    $('#kind', box).addEventListener('change', e => { if (e.target.value === 'hours') { location.hash = '#/hours/import'; return; } st.kind = e.target.value; if (st.sheets) { st.si = firstUse(); setup(); } draw(root); });
+    $('#kind', box).addEventListener('change', e => { if (e.target.value === 'hours') { location.hash = '#/hours/import'; return; } if (e.target.value === 'medclaims' || e.target.value === 'medsavings' || e.target.value === 'wellness') { location.hash = '#/medical/import/' + ({ medclaims: 'claims', medsavings: 'savings', wellness: 'wellness' })[e.target.value]; return; } st.kind = e.target.value; if (st.sheets) { st.si = firstUse(); setup(); } draw(root); });
   }
   function bindPick(box) {
     $('#pick', box).addEventListener('click', () => $('#file', box).click());
@@ -1009,7 +1011,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['hours', 'Work', 'clock'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', hours: 'hours', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1034,6 +1036,7 @@ async function render(keepScroll) {
   kt.init({ esc, svg, ICON });
   nt.init({ esc, svg, ICON, db, toast, today, shrink });
   hr.init({ esc, svg, ICON, db, toast, today, render });
+  md.init({ esc, svg, ICON, db, toast, today, render, money });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;

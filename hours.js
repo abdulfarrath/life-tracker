@@ -67,7 +67,9 @@ const maskTimes = root => {
   root.addEventListener('focusout', e => { const t = e.target; if (t.classList && t.classList.contains('tmask')) t.value = fixTime(t.value); });
 };
 const loadCfg = async () => ({ ...DEF, ...(await H.db.getSetting('hoursCfg', {})) });
-const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave') }; };
+const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby') }; };
+/* number of days of month ym (YYYY-MM) that fall inside any stand by period */
+export const standDays = (ym, stands) => { const [y, mo] = ym.split('-').map(Number), last = new Date(y, mo, 0).getDate(); let n = 0; for (let d = 1; d <= last; d++) { const date = `${ym}-${pad(d)}`; if (stands.some(x => x.from <= date && (x.to || x.from) >= date)) n++; } return n; };
 
 /* Everything for one month */
 export function monthData(ym, data, cfg, today, nowM) {
@@ -79,7 +81,7 @@ export function monthData(ym, data, cfg, today, nowM) {
   for (let d = 1; d <= last; d++) {
     const date = `${ym}-${pad(d)}`, rec = byDate[date], isToday = date === today;
     const c = calcDay(date, rec ? rec.punches : [], cm[date] || 0, cfg, isToday ? nowM : null);
-    const counted = !!start && date >= start && (date < today || (isToday && !c.open && !!rec && c.count > 0));
+    const counted = !!start && date >= start && (date < today || (isToday && !!rec && c.count > 0));
     rows.push({ date, rec, c, counted, isToday, credited: cm[date] || 0 });
   }
   const t = { req: 0, net: 0, credit: 0, short: 0, extra: 0 };
@@ -139,7 +141,7 @@ async function main() {
   const wk = Object.keys(weeks).sort().reverse();
   const rowsHtml = md.rows.filter(r => r.date <= today && (r.date >= md.start || r.rec || r.credited) && (r.c.req > 0 || r.rec || r.credited)).reverse().map(r => {
     const c = r.c; let pill = '';
-    if (r.isToday && c.open) pill = '<span class="pill amber">Clocked in</span>';
+    if (r.isToday && c.open) pill = c.effShort > 0 ? `<span class="pill amber">${hm(c.effShort)} still to go</span>` : '<span class="pill green">OK to leave</span>';
     else if (r.counted && c.effShort > 0) pill = `<span class="pill red">AWOL ${hm(c.effShort)}</span>`;
     else if (r.counted && c.surplus > 0) pill = `<span class="pill green">+${hm(c.surplus)}</span>`;
     else if (r.credited && c.credit > 0) pill = '<span class="pill">Leave</span>';
@@ -148,16 +150,19 @@ async function main() {
   }).join('');
   const lv = data.leaves.filter(l => (l.to || l.from) >= `${HM}-01` && l.from <= `${HM}-31`).sort((a, b) => b.from.localeCompare(a.from));
   const lvHtml = lv.map(l => `<a class="item" href="#/hours/leave/${l.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(l.kind)}</span><span class="s">${dmy(l.from)}${l.to && l.to !== l.from ? ' to ' + dmy(l.to) : ''}</span></span><span class="pill">${l.mins != null && l.mins !== '' ? hm(+l.mins) : (l.to && l.to !== l.from ? 'Days' : 'Full day')}</span></a>`).join('');
+  const sb = data.stands.filter(x => (x.to || x.from) >= `${HM}-01` && x.from <= `${HM}-31`).sort((a, b) => b.from.localeCompare(a.from));
+  const sbHtml = sb.map(x => `<a class="item" href="#/hours/stand/${x.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(x.from)}${x.to && x.to !== x.from ? ' to ' + dmy(x.to) : ''}</span><span class="s">${esc(x.note || '')}</span></span><span class="pill">${Math.round((parse(x.to || x.from) - parse(x.from)) / 864e5) + 1} day${x.to && x.to !== x.from ? 's' : ''}</span></a>`).join('');
   const bal = t.bal;
-  return { html: `${back('#/more', 'More')}<h1>Work hours</h1>${todayCard}${otherDay}
+  return { html: `<h1>Work hours</h1>${todayCard}${otherDay}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
     <div class="card"><span class="sub">${bal < 0 ? 'AWOL still to work back' : 'Ahead of the required hours'}</span><span class="big" style="color:var(--${bal < 0 ? 'red' : 'green-text'})">${hm(Math.abs(bal))}</span>
       <div class="kv"><span>Required</span><b>${hm(t.req)}</b></div><div class="kv"><span>Worked (lunch taken off)</span><b>${hm(t.net)}</b></div><div class="kv"><span>Leave and public holidays</span><b>${hm(t.credit)}</b></div>
-      <div class="kv"><span>Short (AWOL)</span><b>${hm(t.short)}</b></div><div class="kv"><span>Extra worked</span><b>${hm(t.extra)}</b></div>
-      <span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Extra time on other days works off AWOL time.` : 'Clock in or add your times to start.'}</span></div>
+      <div class="kv"><span>Short (AWOL)</span><b>${hm(t.short)}</b></div><div class="kv"><span>Extra worked</span><b>${hm(t.extra)}</b></div><div class="kv"><span>Days on stand by</span><b>${standDays(HM, data.stands)}</b></div>
+      <span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Includes today so far. Extra time on other days works off AWOL time.` : 'Clock in or add your times to start.'}</span></div>
     ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}
     <div class="col" style="gap:8px"><h2>Days</h2>${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Leave and public holidays</h2><a class="link" href="#/hours/leave/new">Add</a></div>${lvHtml ? `<div class="list">${lvHtml}</div>` : '<div class="empty">None this month.</div>'}</div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Stand by</h2><a class="link" href="#/hours/stand/new">Add</a></div>${sbHtml ? `<div class="list">${sbHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Stand by does not change your hours. It only counts the days.</span></div>
     <a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
     <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
   bind(root) {
@@ -215,7 +220,7 @@ async function leave(id, presetDate) {
   if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours', 'Work hours') };
   const v = ex ? { ...ex } : { kind: 'Annual leave', from: /^\d{4}-\d{2}-\d{2}$/.test(presetDate || '') ? presetDate : H.today(), to: '', mins: null };
   const part = v.mins != null && v.mins !== '';
-  const KINDS = ['Annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
+  const KINDS = ['Annual leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
   return { html: `${back('#/hours', 'Work hours')}<h1>${ex ? 'Edit leave' : 'Add leave or holiday'}</h1>
     <div class="col" style="gap:14px">
       <label class="f">Type<select id="lk">${KINDS.map(k => `<option${k === v.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
@@ -265,6 +270,32 @@ async function rules() {
   } };
 }
 
+/* ---------- stand by ---------- */
+async function stand(id) {
+  const { esc } = H, data = await loadAll(), ex = id === 'new' ? null : data.stands.find(l => l.id === +id);
+  if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours', 'Work hours') };
+  const v = ex ? { ...ex } : { from: H.today(), to: '', note: '' };
+  return { html: `${back('#/hours', 'Work hours')}<h1>${ex ? 'Edit stand by' : 'Add stand by'}</h1>
+    <div class="col" style="gap:14px">
+      <label class="f">First day<input type="date" id="sf" value="${esc(v.from)}"></label>
+      <label class="f">Last day (leave empty for one day)<input type="date" id="st" value="${esc(v.to || '')}"></label>
+      <label class="f">Note (optional)<input type="text" id="sn" value="${esc(v.note || '')}" autocomplete="off"></label>
+      <span class="note">Weekends count. A stand by week is the first and last day of the week, for example Monday to Sunday. It has no effect on your hours.</span>
+      <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
+  bind(root) {
+    const $ = s => root.querySelector(s);
+    $('#sv').addEventListener('click', async () => {
+      const from = $('#sf').value, to = $('#st').value;
+      if (!from) { H.toast('Choose the first day'); return; }
+      if (to && to < from) { H.toast('The last day is before the first day'); return; }
+      const o = { mod: 'standby', from, to: to === from ? '' : to, note: $('#sn').value.trim(), updated: Date.now() };
+      if (ex) await H.db.put('records', { ...ex, ...o }); else await H.db.add('records', { ...o, created: Date.now() });
+      HM = from.slice(0, 7); H.toast('Saved'); location.hash = '#/hours';
+    });
+    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this stand by?')) return; await H.db.del('records', ex.id); location.hash = '#/hours'; });
+  } };
+}
+
 /* ---------- import history ---------- */
 const parseClock = v => {
   if (typeof v === 'number') { const f = v - Math.floor(v); return f > 0 || v === 0 ? Math.round(f * 1440) % 1440 : null; }
@@ -284,12 +315,12 @@ const parseSpan = v => {
   return NaN;
 };
 const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-const KINDNAMES = ['Annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
+const KINDNAMES = ['Annual leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
 const findCol = (hdr, names) => { const h = hdr.map(x => String(x ?? '').replace(/\*/g, '').trim().toLowerCase()); for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
 
 /* Reads the sheets of a file into work days and leave. Nothing is saved here. */
 export function parseSheets(sheets) {
-  const days = {}, notes = {}, leaves = [], errs = [];
+  const days = {}, notes = {}, leaves = [], stands = [], errs = [];
   for (const sh of sheets) {
     if (/^read ?me/i.test(sh.name)) continue;
     const hi = headerIndex(sh.rows), hdr = sh.rows[hi] || [], data = sh.rows.slice(hi + 1);
@@ -307,6 +338,18 @@ export function parseSheets(sheets) {
       }
       continue;
     }
+    if (/stand ?by/i.test(sh.name)) {
+      const sf = findCol(hdr, ['from', 'from date', 'start', 'start date', 'first day', 'date']), stt = findCol(hdr, ['to', 'to date', 'end', 'end date', 'last day']), sn = findCol(hdr, ['note', 'notes', 'comment']);
+      if (sf < 0) { errs.push(`Sheet "${sh.name}": I could not find the From column.`); continue; }
+      for (const r of data) {
+        if (r.every(x => x === '' || x == null)) continue;
+        const from = parseDate(r[sf]), to = stt >= 0 ? parseDate(r[stt]) : '';
+        if (!from) { errs.push(`${sh.name} row ${r.n}: the date is not clear`); continue; }
+        if (to && to < from) { errs.push(`${sh.name} row ${r.n}: the last day is before the first day`); continue; }
+        stands.push({ from, to: to === from ? '' : to, note: sn >= 0 ? String(r[sn] ?? '').trim() : '' });
+      }
+      continue;
+    }
     const cType = findCol(hdr, ['type', 'kind', 'leave type', 'reason']), cFrom = findCol(hdr, ['from', 'from date', 'start date', 'first day', 'date']), cTo = findCol(hdr, ['to', 'to date', 'end date', 'last day']), cLen = findCol(hdr, ['time off', 'time off (hh:mm)', 'hours', 'duration', 'length']);
     if (cFrom >= 0 && (cType >= 0 || cLen >= 0)) {
       for (const r of data) {
@@ -316,14 +359,14 @@ export function parseSheets(sheets) {
         if (len != null && !(len > 0)) { errs.push(`${sh.name} row ${r.n}: the time off is not clear`); continue; }
         if (to && to < from) { errs.push(`${sh.name} row ${r.n}: the last day is before the first day`); continue; }
         const t = String(cType >= 0 ? r[cType] : '').trim().toLowerCase();
-        const kind = KINDNAMES.find(k => k.toLowerCase() === t) || (/public|holiday/.test(t) ? 'Public holiday' : /sick/.test(t) ? 'Sick leave' : /famil/.test(t) ? 'Family responsibility' : /study|exam/.test(t) ? 'Study leave' : /annual|leave|vacation/.test(t) ? 'Annual leave' : 'Other');
+        const kind = KINDNAMES.find(k => k.toLowerCase() === t) || (/unpaid/.test(t) ? 'Unpaid annual leave' : /public|holiday/.test(t) ? 'Public holiday' : /sick/.test(t) ? 'Sick leave' : /famil/.test(t) ? 'Family responsibility' : /study|exam/.test(t) ? 'Study leave' : /annual|leave|vacation/.test(t) ? 'Annual leave' : 'Other');
         leaves.push({ kind, from, to: len != null || to === from ? '' : to, mins: len != null ? len : null });
       }
       continue;
     }
     errs.push(`Sheet "${sh.name}": I could not find the columns. A times sheet needs Date, Clock in and Clock out. A leave sheet needs Type and From.`);
   }
-  return { days, notes, leaves, errs };
+  return { days, notes, leaves, stands, errs };
 }
 
 async function importScreen() {
@@ -345,18 +388,20 @@ async function importScreen() {
       const newLeave = parsed.leaves.filter(l => !haveLeave.has([l.kind, l.from, l.to || '', l.mins ?? ''].join('|')));
       const sessions = newDays.reduce((n, d) => n + parsed.days[d].length, 0);
       parsed.newDays = newDays; parsed.newLeave = newLeave;
-      const nothing = !newDays.length && !newLeave.length;
+      const haveStand = new Set(data.stands.map(x => x.from + '|' + (x.to || ''))); const newStands = parsed.stands.filter(x => !haveStand.has(x.from + '|' + (x.to || ''))); parsed.newStands = newStands;
+      const nothing = !newDays.length && !newLeave.length && !newStands.length;
       sm.innerHTML = `<div class="card"><h2>3. Check the summary</h2>
-        <div class="kv"><span>Days to add</span><b>${newDays.length}</b></div><div class="kv"><span>Clock in and out pairs</span><b>${sessions}</b></div><div class="kv"><span>Leave and holiday entries</span><b>${newLeave.length}</b></div>
+        <div class="kv"><span>Days to add</span><b>${newDays.length}</b></div><div class="kv"><span>Clock in and out pairs</span><b>${sessions}</b></div><div class="kv"><span>Leave and holiday entries</span><b>${newLeave.length}</b></div><div class="kv"><span>Stand by periods</span><b>${newStands.length}</b></div>
         ${skipDays ? `<span class="note">${skipDays} day${skipDays === 1 ? '' : 's'} already captured in the app will be skipped, so nothing is overwritten.</span>` : ''}
         ${parsed.leaves.length - newLeave.length ? `<span class="note">${parsed.leaves.length - newLeave.length} leave entr${parsed.leaves.length - newLeave.length === 1 ? 'y is' : 'ies are'} already saved and will be skipped.</span>` : ''}
         ${parsed.errs.length ? `<span class="pill red" style="align-self:flex-start">${parsed.errs.length} row${parsed.errs.length === 1 ? '' : 's'} skipped</span><span class="note">${parsed.errs.slice(0, 6).map(x => H.esc(x)).join('<br>')}${parsed.errs.length > 6 ? '<br>and ' + (parsed.errs.length - 6) + ' more' : ''}</span>` : ''}
-        <button class="btn big" id="go" ${nothing ? 'disabled' : ''}>Import ${newDays.length} day${newDays.length === 1 ? '' : 's'}${newLeave.length ? ' and ' + newLeave.length + ' leave' : ''}</button></div>`;
+        <button class="btn big" id="go" ${nothing ? 'disabled' : ''}>Import ${newDays.length} day${newDays.length === 1 ? '' : 's'}${newLeave.length ? ' and ' + newLeave.length + ' leave' : ''}${newStands.length ? ' and ' + newStands.length + ' stand by' : ''}</button></div>`;
       sm.querySelector('#go').addEventListener('click', async () => {
         const now = Date.now();
         for (const d of newDays) await H.db.add('records', { mod: 'workday', date: d, punches: parsed.days[d].sort((a, b) => a.in.localeCompare(b.in)), note: parsed.notes[d] || '', created: now, updated: now });
         for (const l of newLeave) await H.db.add('records', { mod: 'leave', ...l, created: now, updated: now });
-        const all = [...newDays, ...newLeave.map(l => l.from)].sort(); if (all.length) HM = all[all.length - 1].slice(0, 7);
+        for (const x of newStands) await H.db.add('records', { mod: 'standby', ...x, created: now, updated: now });
+        const all = [...newDays, ...newLeave.map(l => l.from), ...newStands.map(l => l.from)].sort(); if (all.length) HM = all[all.length - 1].slice(0, 7);
         H.toast('Imported'); location.hash = '#/hours';
       });
     });
@@ -367,6 +412,7 @@ export async function screen(a, b, c) {
   switch (a) {
     case 'day': return day(b);
     case 'leave': return leave(b || 'new', c);
+    case 'stand': return stand(b || 'new');
     case 'rules': return rules();
     case 'import': return importScreen();
     default: return main();

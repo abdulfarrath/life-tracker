@@ -114,8 +114,17 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 - **Lunch taken off:** 30 minutes comes off the day only if you were still at work after 13:00 (so a morning-only day like 07:08 to 12:35 shows 3:03 AWOL, not 3:33). Change the 13:00 under Work rules. No lunch is taken off on Fridays unless you switch it on.
 - **Weekends:** you can clock in, and all of it counts as extra time.
 - **Leave and public holidays** fill the AWOL time, from a few minutes to whole days.
+- **Today in the summary:** once you have clocked in, today counts in the month summary right away (it updates as the clock runs), so you can see whether you are still short or OK to leave. The Work screen is a bottom bar tab, so it has no back link.
+- **Stand by:** on the Work screen, Stand by > Add: choose the first and last day (weekends count). The month summary shows Days on stand by. It has no effect on your hours.
+- **Leave types** include Unpaid annual leave (it fills the time like other leave).
 - **Notes:** every day has a Note box. The note shows under the day in the month list.
-- **Import history:** Work > Import work times (or More > Import > Work hours). Download the template: the Work times sheet has Date, Clock in, Clock out and an optional Notes column (one row per clock in and out, same date twice for two pairs). The Leave sheet has Type, From, To and Time off (hh:mm). Days already saved in the app are skipped, so nothing is overwritten.
+- **Import history:** Work > Import work times (or More > Import > Work hours). Download the template: the Work times sheet has Date, Clock in, Clock out and an optional Notes column (one row per clock in and out, same date twice for two pairs). The Leave sheet has Type, From, To and Time off (hh:mm). An optional Stand by sheet has From, To and Note. Days already saved in the app are skipped, so nothing is overwritten.
+
+## Medical (More > Medical)
+- **Medical aid claims:** date, practice, amount claimed, rejected, discount, approved (worked out as amount minus rejected and discount, or type over it) and OTC. Filter by year and OTC. The summary shows the approved, claimed, rejected and discount totals. Import your Excel list from the Claims screen (columns Date, Practice, Amount, Rejected, Discount, Approved, OTC, Notes), or More > Import > Medical aid claims.
+- **Medical savings:** kept out of Expenses so it does not touch the budget. The balance is the opening balance plus the monthly savings minus what you spent from it. Tap "Add R600 for this month" once a month (the amount can be changed), and add expenses with +, for example Dentist. Import history with the template.
+- **Wellness day:** one entry for each year (age): weight, height, BMI (worked out), sugar, blood pressure, pulse, cholesterol, HIV result and the screening questions (Hypertension, Diabetes, Mental health, Prostate, STI, TB, HIV risk). The "Over the years" table follows the layout of your Excel. Import your own Wellness workbook as it is.
+- Templates: `Life-Tracker-medclaims-template.xlsx`, `Life-Tracker-medsavings-template.xlsx`, `Life-Tracker-wellness-template.xlsx`.
 
 ## Put it on your phone (GitHub Pages, free)
 1. Create a free account at github.com and a new **public** repository (for example `life-tracker`). It holds only the app code. Your data never leaves your phone.
@@ -131,8 +140,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v60`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v60`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v62`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v62`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
@@ -141,6 +150,7 @@ Never use "Clear data" for the site in Chrome: that deletes your saved data. Bac
 - `app.js`: the router, Home, Spend, Expenses, More, Backup, lock screen, budget month, categories and the Import screen.
 - `records.js`: the simple list sections (appliances, emergency numbers, software, water readings, DB board, windows, cars, computers). Each is a short definition near the top, so adding a field is a one-line change.
 - `grades.js`: grades, terms, subjects, components, dates and reports.
+- `medical.js`: Medical (claims, medical savings, wellness day and their imports).
 - `hours.js`: Work hours (clock ins, AWOL, leave, import).
 - `notes.js`: the Notes screens (list, viewer, editor).
 - `kitchen.js`: the Kitchen guide on the Food page (measures, oven temperatures, substitutions).
