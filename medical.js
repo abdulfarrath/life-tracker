@@ -157,15 +157,55 @@ async function savingForm(id) {
 /* ---------- wellness day ---------- */
 const MEAS = [['weight', 'Weight (kg)'], ['height', 'Height (cm)'], ['bmi', 'BMI'], ['sugar', 'Sugar (mmol/L)'], ['bp', 'Blood pressure'], ['pulse', 'Pulse (bpm)'], ['chol', 'Cholesterol (mmol/L)']];
 const flagged = w => Object.values(w.yes || {}).reduce((n, a) => n + a.filter(q => q !== 'Referred').length, 0);
+let WG = 'weight';
+const GRAPHS = [['weight', 'Weight (kg)'], ['bmi', 'BMI'], ['sugar', 'Sugar (mmol/L)'], ['chol', 'Cholesterol (mmol/L)'], ['pulse', 'Pulse (bpm)'], ['bp', 'Blood pressure']];
+/* simple line chart: age along the bottom, the chosen result up the side */
+function lineChart(l, k) {
+  const val = w => (k === 'bmi' ? (+w.bmi || bmiOf(+w.weight, +w.height)) : +w[k]) || null;
+  const series = k === 'bp'
+    ? [['Top number', 'var(--red)', l.map(w => { const m = String(w.bp || '').match(/(\d+)\s*\/\s*(\d+)/); return m ? { a: w.age, v: +m[1] } : null; })], ['Bottom number', 'var(--green-text)', l.map(w => { const m = String(w.bp || '').match(/(\d+)\s*\/\s*(\d+)/); return m ? { a: w.age, v: +m[2] } : null; })]]
+    : [[GRAPHS.find(g => g[0] === k)[1], 'var(--green-text)', l.map(w => (val(w) ? { a: w.age, v: val(w) } : null))]];
+  const pts = series.flatMap(s => s[2].filter(Boolean));
+  if (pts.length < 2) return '<div class="empty">Add this result for at least two years to see a graph.</div>';
+  const W = 340, Ht = 210, L = 38, Rr = 12, T = 14, B = 28;
+  const ages = [...new Set(l.map(w => w.age))].sort((a, b) => a - b), a0 = ages[0], a1 = ages[ages.length - 1];
+  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)); const pd = (hi - lo) * 0.15 || 1; lo -= pd; hi += pd;
+  const X = a => L + (a1 === a0 ? 0.5 : (a - a0) / (a1 - a0)) * (W - L - Rr), Y = v => T + (1 - (v - lo) / (hi - lo)) * (Ht - T - B);
+  const fmtv = v => String(Math.round(v * 10) / 10);
+  const grid = [0, 0.5, 1].map(f => { const v = lo + (hi - lo) * f, y = Y(v); return `<line x1="${L}" x2="${W - Rr}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".15"/><text x="${L - 5}" y="${y + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${fmtv(v)}</text>`; }).join('');
+  const xl = ages.map(a => `<text x="${X(a)}" y="${Ht - 8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${a}</text>`).join('');
+  const lines = series.map(([n, c, arr]) => { const p = arr.filter(Boolean); return `<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${p.map(q => X(q.a) + ',' + Y(q.v)).join(' ')}"/>${p.map((q, i) => `<circle cx="${X(q.a)}" cy="${Y(q.v)}" r="3.5" fill="${c}"/>${p.length <= 8 || i === p.length - 1 || i === 0 ? `<text x="${X(q.a)}" y="${Y(q.v) - 8}" text-anchor="middle" font-size="10.5" fill="currentColor">${fmtv(q.v)}</text>` : ''}`).join('')}`; }).join('');
+  const key = series.length > 1 ? `<div class="row" style="gap:14px;font-size:13px">${series.map(([n, c]) => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:${c};display:inline-block"></i>${n}</span>`).join('')}</div>` : '';
+  return `<svg viewBox="0 0 ${W} ${Ht}" width="100%" role="img" aria-label="Line graph of ${GRAPHS.find(g => g[0] === k)[1]} by age" style="display:block">${grid}${xl}${lines}</svg><span class="note" style="text-align:center">Age along the bottom</span>${key}`;
+}
+/* general adult guide values: 0 = fine, 1 = warning (yellow), 2 = bad (red) */
+function level(k, w) {
+  const n = k === 'bmi' ? (+w.bmi || bmiOf(+w.weight, +w.height)) : parseFloat(w[k]);
+  if (k === 'hiv') return /pos/i.test(w.hiv || '') ? 2 : 0;
+  if (k === 'bp') { const m = String(w.bp || '').match(/(\d+)\s*\/\s*(\d+)/); if (!m) return 0; const a = +m[1], d = +m[2]; return a >= 140 || d >= 90 ? 2 : a >= 120 || d >= 80 ? 1 : 0; }
+  if (!(n > 0)) return 0;
+  if (k === 'bmi') return n >= 30 ? 2 : n >= 25 || n < 18.5 ? 1 : 0;
+  if (k === 'sugar') return n >= 7 ? 2 : n >= 5.6 || n < 4 ? 1 : 0;
+  if (k === 'chol') return n >= 6.2 ? 2 : n >= 5 ? 1 : 0;
+  if (k === 'pulse') return n > 110 || n < 50 ? 2 : n > 100 || n < 60 ? 1 : 0;
+  return 0;
+}
+const LCOL = ['', 'color:#F2C94C;font-weight:700', 'color:var(--red);font-weight:700'];
 async function wellness() {
   const l = (await load('wellness')).sort((a, b) => a.age - b.age || (a.date || '').localeCompare(b.date || ''));
   const val = (w, k) => (k === 'bmi' ? (w.bmi || bmiOf(w.weight, w.height)) : w[k]) || '';
   return { html: `<div class="head"><div class="col"><span class="sub">${l.length} saved</span><h1>Wellness day</h1></div><a class="fab" href="#/medical/well/new" aria-label="Add wellness day">${H.svg(H.ICON.plus, 22, 2)}</a></div>
     ${back('#/medical', 'Medical')}
-    ${l.length ? `<div class="card"><h2>Over the years</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap"><tr><th style="text-align:left;padding:6px 10px 6px 0">Age</th>${l.map(w => `<th style="padding:6px 8px"><a href="#/medical/well/${w.id}" style="color:var(--accent,inherit)">${w.age}</a></th>`).join('')}</tr>
-      ${[...MEAS, ['hiv', 'HIV']].map(([k, n]) => `<tr><td style="padding:6px 10px 6px 0;opacity:.8">${n}</td>${l.map(w => `<td style="padding:6px 8px;text-align:center">${H.esc(txt(k === 'hiv' ? w.hiv : val(w, k)) || '-')}</td>`).join('')}</tr>`).join('')}</table></div></div>` : ''}
+    ${l.length ? `<div class="card"><h2>Graph</h2><label class="f">Show<select id="wg">${GRAPHS.map(([k, n]) => `<option value="${k}"${k === WG ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div id="wgc" class="col" style="gap:8px"></div></div>
+    <div class="card"><h2>Over the years</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap"><tr><th style="text-align:left;padding:6px 10px 6px 0">Age</th>${l.map(w => `<th style="padding:6px 8px"><a href="#/medical/well/${w.id}" style="color:var(--accent,inherit)">${w.age}</a></th>`).join('')}</tr>
+      ${[...MEAS, ['hiv', 'HIV']].map(([k, n]) => `<tr><td style="padding:6px 10px 6px 0;opacity:.8">${n}</td>${l.map(w => `<td style="padding:6px 8px;text-align:center;${LCOL[level(k, w)]}">${H.esc(txt(k === 'hiv' ? w.hiv : val(w, k)) || '-')}</td>`).join('')}</tr>`).join('')}</table></div><span class="note"><b style="color:#F2C94C">Yellow</b> is a warning and <b style="color:var(--red)">red</b> is bad, using general adult guide values: BMI 25 and up or under 18.5 (red from 30), blood pressure 120/80 and up (red from 140/90), sugar 5.6 and up (red from 7, taken as fasting), cholesterol 5.0 and up (red from 6.2), resting pulse over 100 or under 60 (red over 110 or under 50). This is a guide, not medical advice. Your doctor's targets come first.</span></div>` : ''}
     <div class="col" style="gap:8px"><h2>Each year</h2>${l.length ? `<div class="list">${[...l].reverse().map(w => `<a class="item" href="#/medical/well/${w.id}"><span class="col" style="flex:1;min-width:0"><span class="t">Age ${w.age}${w.date ? ', ' + dmy(w.date) : ''}</span><span class="s">${H.esc([w.weight && w.weight + ' kg', w.bp && 'BP ' + w.bp, w.sugar && 'sugar ' + w.sugar, w.chol && 'cholesterol ' + w.chol].filter(Boolean).join(', '))}</span></span>${flagged(w) ? `<span class="pill amber">${flagged(w)} flagged</span>` : ''}</a>`).join('')}</div>` : '<div class="list"><div class="empty">Nothing saved yet. Tap + after your next wellness day, or import your Excel.</div></div>'}</div>
-    <a class="item" href="#/medical/import/wellness"><span class="col" style="flex:1"><span class="t">Import wellness results</span><span class="s">Use your Wellness Excel as it is</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>` };
+    <a class="item" href="#/medical/import/wellness"><span class="col" style="flex:1"><span class="t">Import wellness results</span><span class="s">Use your Wellness Excel as it is</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
+  bind(root) {
+    const sel = root.querySelector('#wg'), box = root.querySelector('#wgc'); if (!sel) return;
+    const draw = () => { box.innerHTML = lineChart(l, WG); };
+    sel.addEventListener('change', () => { WG = sel.value; draw(); }); draw();
+  } };
 }
 async function wellForm(id) {
   const { esc } = H, all = await load('wellness'), ex = id === 'new' ? null : all.find(r => r.id === +id);

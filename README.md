@@ -123,7 +123,7 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 ## Medical (More > Medical)
 - **Medical aid claims:** date, practice, amount claimed, rejected, discount, approved (worked out as amount minus rejected and discount, or type over it) and OTC. Filter by year and OTC. The summary shows the approved, claimed, rejected and discount totals. Import your Excel list from the Claims screen (columns Date, Practice, Amount, Rejected, Discount, Approved, OTC, Notes), or More > Import > Medical aid claims.
 - **Medical savings:** kept out of Expenses so it does not touch the budget. The balance is the opening balance plus the monthly savings minus what you spent from it. Tap "Add R600 for this month" once a month (the amount can be changed), and add expenses with +, for example Dentist. Import history with the template.
-- **Wellness day:** one entry for each year (age): weight, height, BMI (worked out), sugar, blood pressure, pulse, cholesterol, HIV result and the screening questions (Hypertension, Diabetes, Mental health, Prostate, STI, TB, HIV risk). The "Over the years" table follows the layout of your Excel. Import your own Wellness workbook as it is.
+- **Wellness day:** one entry for each year (age): weight, height, BMI (worked out), sugar, blood pressure, pulse, cholesterol, HIV result and the screening questions (Hypertension, Diabetes, Mental health, Prostate, STI, TB, HIV risk). A line graph (weight, BMI, sugar, cholesterol, pulse or blood pressure by age) sits above the "Over the years" table, where values are coloured yellow (warning) or red (bad) using general guide values, and which follows the layout of your Excel. Import your own Wellness workbook as it is.
 - Templates: `Life-Tracker-medclaims-template.xlsx`, `Life-Tracker-medsavings-template.xlsx`, `Life-Tracker-wellness-template.xlsx`.
 
 ## Put it on your phone (GitHub Pages, free)
@@ -140,8 +140,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v62`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v62`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v64`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v64`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
