@@ -9,7 +9,7 @@ import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
 import * as md from './medical.js';
-const BUILD = 66;  // matches VERSION in sw.js
+const BUILD = 68;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -366,6 +366,7 @@ async function More() {
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
     { t: 'Cars', s: 'Your cars, services and parts', href: '#/cars', n: sum(['cars']) },
     { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
+    { t: 'Leave', s: 'Leave balance, leave taken and credit', href: '#/hours/lv', n: await hr.leaveCount() },
     { t: 'Medical', s: 'Claims, medical savings and wellness day', href: '#/medical', n: await md.counts() },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),

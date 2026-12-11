@@ -67,12 +67,13 @@ const maskTimes = root => {
   root.addEventListener('focusout', e => { const t = e.target; if (t.classList && t.classList.contains('tmask')) t.value = fixTime(t.value); });
 };
 const loadCfg = async () => ({ ...DEF, ...(await H.db.getSetting('hoursCfg', {})) });
-const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby'), ots: l.filter(r => r.mod === 'overtime') }; };
+const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby'), ots: l.filter(r => r.mod === 'overtime'), adjs: l.filter(r => r.mod === 'leaveadj') }; };
 /* Overtime: Mon to Fri x1.5, Saturday first 5 hours x1.5 then x2, Sunday x2. Returns minutes at each rate for one date's entries. */
 const otEnd = (e, a) => { const t = toMin(e.to) ?? 0; return t === 0 && a > 0 ? 1440 : t; };
 export const otSplit = (date, entries) => { let t = 0, a = 0, b = 0; const d = dow(date); for (const e of entries.slice().sort((p, q) => (toMin(p.from) ?? 0) - (toMin(q.from) ?? 0))) { const a0 = toMin(e.from) ?? 0, m = Math.max(0, otEnd(e, a0) - a0); if (d === 0) b += m; else if (d === 6) { const lo = Math.max(0, Math.min(m, 300 - t)); a += lo; b += m - lo; t += m; } else a += m; } return { x15: a, x2: b }; };
 export const otMonth = (ym, ots) => { const by = {}; ots.filter(o => o.date.startsWith(ym)).forEach(o => (by[o.date] = by[o.date] || []).push(o)); return Object.entries(by).reduce((n, [d, e]) => { const r = otSplit(d, e); return { x15: n.x15 + r.x15, x2: n.x2 + r.x2 }; }, { x15: 0, x2: 0 }); };
 /* number of days of month ym (YYYY-MM) that fall inside any stand by period */
+export const leaveCount = async () => (await H.db.getAll('records')).filter(r => r.mod === 'leave').length;
 export const standDays = (ym, stands) => { const [y, mo] = ym.split('-').map(Number), last = new Date(y, mo, 0).getDate(); let n = 0; for (let d = 1; d <= last; d++) { const date = `${ym}-${pad(d)}`; if (stands.some(x => x.from <= date && (x.to || x.from) >= date)) n++; } return n; };
 
 /* Everything for one month */
@@ -159,6 +160,8 @@ async function main() {
   const otm = otMonth(HM, data.ots);
   const otl = data.ots.filter(o => o.date.startsWith(HM)).sort((a, b) => b.date.localeCompare(a.date) || b.from.localeCompare(a.from));
   const otHtml = otl.map(o => { const r = otSplit(o.date, [o]), d = otEnd(o, toMin(o.from)) - toMin(o.from), sat = dow(o.date) === 6; return `<a class="item" href="#/hours/ot/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(o.date)}, ${o.from} to ${o.to}</span><span class="s">${esc(o.note || '')}</span></span><span class="pill">${hm(d)}${sat ? '' : dow(o.date) === 0 ? ' x2' : ' x1.5'}</span></a>`; }).join('');
+  const lcfg = await loadLvCfg(), lcalc = leaveCalc(HM.slice(0, 4), data, lcfg, cfg), curm = Math.min(11, Math.max(0, (HM.slice(0, 4) === today.slice(0, 4) ? +today.slice(5, 7) : 12) - 1)), lrow = lcalc.rows[curm];
+  const lvSum = lrow ? `Annual ${fd(lrow.closeA)} days, overtime leave ${fd(lrow.closeO)} days` : 'Balances, leave taken and public holidays';
   const bal = t.bal;
   return { html: `<h1>Work hours</h1>${todayCard}${otherDay}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
@@ -168,7 +171,7 @@ async function main() {
       <span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Includes today so far. Extra time on other days works off AWOL time.` : 'Clock in or add your times to start.'}</span></div>
     ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}
     <div class="col" style="gap:8px"><h2>Days</h2>${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}</div>
-    <div class="col" style="gap:8px"><div class="row between"><h2>Leave and public holidays</h2><a class="link" href="#/hours/leave/new">Add</a></div>${lvHtml ? `<div class="list">${lvHtml}</div>` : '<div class="empty">None this month.</div>'}</div>
+    <a class="item" href="#/hours/lv"><span class="col" style="flex:1;min-width:0"><span class="t">Leave</span><span class="s">${lvSum}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
     <div class="col" style="gap:8px"><div class="row between"><h2>Overtime</h2><a class="link" href="#/hours/ot/new">Add</a></div>${otHtml ? `<div class="list">${otHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Overtime does not change your hours and does not fill AWOL. Weekdays x1.5, Saturday the first 5 hours x1.5 then x2, Sunday x2. Add one entry for each start and end time.</span></div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Stand by</h2><a class="link" href="#/hours/stand/new">Add</a></div>${sbHtml ? `<div class="list">${sbHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Stand by does not change your hours. It only counts the days.</span></div>
     <a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
@@ -228,15 +231,16 @@ async function leave(id, presetDate) {
   if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours', 'Work hours') };
   const v = ex ? { ...ex } : { kind: 'Annual leave', from: /^\d{4}-\d{2}-\d{2}$/.test(presetDate || '') ? presetDate : H.today(), to: '', mins: null };
   const part = v.mins != null && v.mins !== '';
-  const KINDS = ['Annual leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
-  return { html: `${back('#/hours', 'Work hours')}<h1>${ex ? 'Edit leave' : 'Add leave or holiday'}</h1>
+  const KINDS = ['Annual leave', 'Overtime leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
+  return { html: `${back('#/hours/lv', 'Leave')}<h1>${ex ? 'Edit leave' : 'Add leave or holiday'}</h1>
     <div class="col" style="gap:14px">
       <label class="f">Type<select id="lk">${KINDS.map(k => `<option${k === v.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="f">Length<select id="lm"><option value="full"${part ? '' : ' selected'}>Whole day or days</option><option value="part"${part ? ' selected' : ''}>Part of a day (hours and minutes)</option></select></label>
       <label class="f">Date<input type="date" id="lf" value="${esc(v.from)}"></label>
       <label class="f" id="lt-w">Last day (leave empty for one day)<input type="date" id="lt" value="${esc(v.to || '')}"></label>
       <div class="row" style="gap:10px" id="lp-w"><label class="f" style="flex:1">Hours<input type="text" inputmode="numeric" id="lh" value="${part ? Math.floor(+v.mins / 60) : ''}" placeholder="0"></label><label class="f" style="flex:1">Minutes<input type="text" inputmode="numeric" id="lmin" value="${part ? +v.mins % 60 : ''}" placeholder="0"></label></div>
-      <span class="note">Leave and public holidays fill the time you were short on those days, so they stop it counting as AWOL. Weekends are skipped.</span>
+      <label class="f">Reason (optional)<input type="text" id="lr" value="${esc(v.note || '')}" autocomplete="off" placeholder="Shutdown, Annual check up..."></label>
+      <span class="note">Leave and public holidays fill the time you were short on those days, so they stop it counting as AWOL. Weekends are skipped. Annual, sick and overtime leave also show on the Leave screen.</span>
       <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
   bind(root) {
     const $ = s => root.querySelector(s), sync = () => { const p = $('#lm').value === 'part'; $('#lp-w').style.display = p ? '' : 'none'; $('#lt-w').style.display = p ? 'none' : ''; };
@@ -247,11 +251,11 @@ async function leave(id, presetDate) {
       if (to && to < from) { H.toast('The last day is before the first day'); return; }
       const mins = p ? (parseInt($('#lh').value, 10) || 0) * 60 + (parseInt($('#lmin').value, 10) || 0) : null;
       if (p && !(mins > 0)) { H.toast('Enter the hours and minutes'); return; }
-      const rec = { mod: 'leave', kind: $('#lk').value, from, to: to === from ? '' : to, mins, created: ex ? ex.created : Date.now(), updated: Date.now() };
+      const rec = { mod: 'leave', kind: $('#lk').value, from, to: to === from ? '' : to, mins, note: $('#lr').value.trim(), created: ex ? ex.created : Date.now(), updated: Date.now() };
       if (ex) { rec.id = ex.id; await H.db.put('records', rec); } else await H.db.add('records', rec);
-      HM = from.slice(0, 7); H.toast('Saved'); location.hash = '#/hours';
+      HM = from.slice(0, 7); LY = from.slice(0, 4); H.toast('Saved'); location.hash = '#/hours/lv';
     });
-    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this entry?')) return; await H.db.del('records', ex.id); location.hash = '#/hours'; });
+    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this entry?')) return; await H.db.del('records', ex.id); location.hash = '#/hours/lv'; });
   } };
 }
 
@@ -275,6 +279,100 @@ async function rules() {
       await H.db.setSetting('hoursCfg', c); H.toast('Saved'); location.hash = '#/hours';
     });
     root.querySelector('#rs').addEventListener('click', async () => { await H.db.setSetting('hoursCfg', { ...DEF }); H.toast('Standard rules restored'); location.hash = '#/hours'; });
+  } };
+}
+
+/* ---------- leave balance ---------- */
+const fd = n => (Math.round(n * 100) / 100).toFixed(2).replace(/\.?0+$/, '') || '0';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+let LY = null;
+const loadLvCfg = async () => ({ start: H.today().slice(0, 4), openA: 0, acc: 1.75, openO: 0, ...(await H.db.getSetting('leaveCfg', {})) });
+/* the days of each leave entry as [date, days] */
+export function leaveDays(l, cfg) {
+  if (!l.from) return [];
+  if (l.mins != null && l.mins !== '') { const r = reqFor(l.from, cfg) || cfg.mt; return [[l.from, +l.mins / r]]; }
+  const o = []; for (let d = l.from, n = 0; d <= (l.to || l.from) && n < 400; d = addDays(d, 1), n++) if (reqFor(d, cfg)) o.push([d, 1]);
+  return o;
+}
+/* Month by month balances: annual opening + accrual + credit - taken; overtime leave separately. Chains from the start year. */
+export function leaveCalc(year, data, lc, cfg) {
+  const y0 = +lc.start || +year, taken = { A: {}, O: {} }, byKind = {}, adj = { A: {}, O: {} };
+  for (const l of data.leaves) for (const [d, n] of leaveDays(l, cfg)) {
+    const ym = d.slice(0, 7), p = l.kind === 'Annual leave' ? 'A' : l.kind === 'Overtime leave' ? 'O' : null;
+    if (p) taken[p][ym] = (taken[p][ym] || 0) + n;
+    if (d.startsWith(year)) byKind[l.kind] = (byKind[l.kind] || 0) + n;
+  }
+  for (const a of data.adjs) { const p = a.pool === 'Overtime leave' ? 'O' : 'A', ym = a.date.slice(0, 7); adj[p][ym] = (adj[p][ym] || 0) + (+a.days || 0); }
+  let oA = +lc.openA || 0, oO = +lc.openO || 0; const rows = [];
+  for (let y = y0; y <= +year; y++) for (let m = 1; m <= 12; m++) {
+    const ym = `${y}-${pad(m)}`, tA = taken.A[ym] || 0, tO = taken.O[ym] || 0, cr = adj.A[ym] || 0, ea = adj.O[ym] || 0, acc = +lc.acc || 0;
+    const cA = oA + acc + cr - tA, cO = oO + ea - tO;
+    if (y === +year) rows.push({ m, ym, openA: oA, acc, cred: cr, takenA: tA, closeA: cA, earnO: ea, takenO: tO, closeO: cO, total: cA + cO });
+    oA = cA; oO = cO;
+  }
+  return { rows, byKind };
+}
+async function lvScreen() {
+  const { esc } = H, data = await loadAll(), lc = await loadLvCfg(), cfg = await loadCfg(), today = H.today();
+  const year = LY || today.slice(0, 4), calc = leaveCalc(year, data, lc, cfg), set = !!(await H.db.getSetting('leaveCfg', null));
+  const years = [...new Set([today.slice(0, 4), lc.start, ...data.leaves.map(l => l.from.slice(0, 4))])].sort();
+  const cm = year === today.slice(0, 4) ? +today.slice(5, 7) : 12, cur = calc.rows[cm - 1], last = calc.rows[11];
+  const list = data.leaves.filter(l => (l.to || l.from) >= year + '-01-01' && l.from <= year + '-12-31').sort((a, b) => b.from.localeCompare(a.from));
+  const adjs = data.adjs.filter(a => a.date.startsWith(year)).sort((a, b) => b.date.localeCompare(a.date));
+  const daysOf = l => leaveDays(l, cfg).filter(([d]) => d.startsWith(year)).reduce((n, x) => n + x[1], 0);
+  const th = 'padding:6px 8px;text-align:right;white-space:nowrap';
+  return { html: `${back('#/hours', 'Work hours')}<div class="head"><div class="col"><span class="sub">Work hours</span><h1>Leave</h1></div><a class="fab" href="#/hours/leave/new" aria-label="Add leave">${H.svg(H.ICON.plus, 22, 2)}</a></div>
+    <div class="row" style="gap:10px"><button class="btn ghost" id="py" style="flex:none;width:52px">${H.svg(H.ICON.back, 18, 2)}</button><div class="card" style="flex:1;text-align:center;padding:10px"><b>${year}</b></div><button class="btn ghost" id="ny" style="flex:none;width:52px">${H.svg(H.ICON.chev, 18, 2)}</button></div>
+    ${!set ? '<div class="card"><h2>Set up your balances first</h2><span class="note">Enter your opening annual leave, the monthly amount you earn and your overtime leave days. Use the January figures from your sheet.</span><a class="btn" href="#/hours/lvset">Set up balances</a></div>' : ''}
+    <div class="card"><span class="sub">Annual leave left (end of ${MONTHS[cm - 1]})</span><span class="big">${cur ? fd(cur.closeA) : '0'} days</span>
+      <div class="kv"><span>Overtime leave owed to you</span><b style="${cur && cur.closeO < -0.001 ? 'color:var(--red)' : ''}">${cur ? (cur.closeO > 0.001 ? fd(cur.closeO) + ' days' : cur.closeO < -0.001 ? fd(cur.closeO) + ' days (more taken than owed)' : 'Used up') : '0 days'}</b></div><div class="kv"><span>Annual and overtime together</span><b>${cur ? fd(cur.total) : '0'} days</b></div><div class="kv"><span>Annual at the end of December</span><b>${last ? fd(last.closeA) : '0'} days</b></div></div>
+    <div class="card"><h2>Leave taken in ${year}</h2>${Object.keys(calc.byKind).length ? Object.entries(calc.byKind).map(([k, n]) => `<div class="kv"><span>${esc(k)}</span><b>${fd(n)}</b></div>`).join('') : '<span class="note">None yet.</span>'}</div>
+    <div class="card"><h2>Month by month (days)</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13.5px"><tr style="opacity:.75"><th style="text-align:left;padding:6px 8px 6px 0">Month</th><th style="${th}">Opening</th><th style="${th}">Earned</th><th style="${th}">Credit</th><th style="${th}">Taken</th><th style="${th}">Annual</th><th style="${th}">Overtime</th><th style="${th}">Total</th></tr>
+      ${calc.rows.map(r => `<tr${r.m === cm ? ' style="font-weight:700"' : ''}><td style="padding:6px 8px 6px 0">${MONTHS[r.m - 1]}</td><td style="${th}">${fd(r.openA)}</td><td style="${th}">${fd(r.acc)}</td><td style="${th}">${r.cred ? fd(r.cred) : ''}</td><td style="${th}">${r.takenA ? fd(r.takenA) : ''}</td><td style="${th}">${fd(r.closeA)}</td><td style="${th}">${fd(r.closeO)}</td><td style="${th}">${fd(r.total)}</td></tr>`).join('')}</table></div>
+      <span class="note">Annual = opening + earned + credit - taken. Overtime leave is its own pool that only goes down as you use it. Sick leave, unpaid leave and public holidays do not change either balance.</span></div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Leave taken</h2><a class="link" href="#/hours/leave/new">Add</a></div>${list.length ? `<div class="list">${list.map(l => `<a class="item" href="#/hours/leave/${l.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(l.from)}${l.to && l.to !== l.from ? ' to ' + dmy(l.to) : ''}, ${esc(l.kind)}</span><span class="s">${esc(l.note || '')}</span></span><span class="pill">${fd(daysOf(l))} day${daysOf(l) === 1 ? '' : 's'}</span></a>`).join('')}</div>` : '<div class="empty">No leave captured for this year.</div>'}</div>
+    <div class="col" style="gap:8px"><div class="row between"><h2>Credit and bought leave</h2><a class="link" href="#/hours/lvadj/new">Add</a></div>${adjs.length ? `<div class="list">${adjs.map(a => `<a class="item" href="#/hours/lvadj/${a.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(a.date)}, ${esc(a.pool)}</span><span class="s">${esc(a.note || '')}</span></span><span class="pill">${+a.days > 0 ? '+' : ''}${fd(+a.days)}</span></a>`).join('')}</div>` : '<div class="empty">None. Use this for bought leave or leave credited to you.</div>'}</div>
+    <a class="item" href="#/hours/lvset"><span class="col" style="flex:1"><span class="t">Balance set up</span><span class="s">Opening balance, monthly earned, start year</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
+  bind(root) {
+    const yi = years.indexOf(year);
+    root.querySelector('#py').addEventListener('click', () => { LY = String(+year - 1); H.render(true); });
+    root.querySelector('#ny').addEventListener('click', () => { LY = String(+year + 1); H.render(true); });
+  } };
+}
+async function lvSet() {
+  const lc = await loadLvCfg(), f = (id, l, v, m = 'decimal') => `<label class="f">${l}<input type="text" inputmode="${m}" id="${id}" value="${H.esc(String(v))}" autocomplete="off"></label>`;
+  return { html: `${back('#/hours/lv', 'Leave')}<h1>Balance set up</h1><div class="col" style="gap:14px">
+    ${f('ls', 'Year your balances start', lc.start, 'numeric')}${f('lo', 'Annual leave you had on 1 January of that year (days)', lc.openA)}${f('la', 'Annual leave you earn each month (days)', lc.acc)}${f('lt', 'Overtime leave owed to you on 1 January of that year (days)', lc.openO)}
+    <span class="note">Use the Opening figure for January from your sheet, 1.75 a month if that is what you earn, and the overtime leave days owed to you before any were taken in January. Overtime leave is not topped up again, so once those days are used up it stays at 0. Later years carry forward by themselves. Capture leave from before the start year is ignored for the balance.</span>
+    <button class="btn" id="sv">Save</button></div>`,
+  bind(root) {
+    const n = id => parseFloat(root.querySelector('#' + id).value.replace(',', '.')) || 0;
+    root.querySelector('#sv').addEventListener('click', async () => {
+      const st = parseInt(root.querySelector('#ls').value, 10); if (!(st > 2000)) { H.toast('Enter a year like 2026'); return; }
+      await H.db.setSetting('leaveCfg', { start: String(st), openA: n('lo'), acc: n('la'), openO: n('lt') }); LY = null; H.toast('Saved'); location.hash = '#/hours/lv';
+    });
+  } };
+}
+async function lvAdj(id) {
+  const { esc } = H, data = await loadAll(), ex = id === 'new' ? null : data.adjs.find(a => a.id === +id);
+  if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours/lv', 'Leave') };
+  const v = ex ? { ...ex } : { pool: 'Annual leave', date: H.today(), days: '', note: '' };
+  return { html: `${back('#/hours/lv', 'Leave')}<h1>${ex ? 'Edit entry' : 'Add credit or bought leave'}</h1><div class="col" style="gap:14px">
+    <label class="f">Which leave<select id="ap">${(ex && ex.pool === 'Overtime leave' ? ['Annual leave', 'Overtime leave'] : ['Annual leave']).map(k => `<option${k === v.pool ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label class="f">Date<input type="date" id="ad" value="${esc(v.date)}"></label>
+    <label class="f">Days (use a minus to take days off)<input type="text" inputmode="decimal" id="an" value="${esc(String(v.days ?? ''))}" placeholder="1" autocomplete="off"></label>
+    <label class="f">Note (optional)<input type="text" id="at" value="${esc(v.note || '')}" autocomplete="off" placeholder="Bought leave, worked Saturday..."></label>
+    <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
+  bind(root) {
+    const $ = s => root.querySelector(s);
+    $('#sv').addEventListener('click', async () => {
+      const days = parseFloat($('#an').value.replace(',', '.')), date = $('#ad').value;
+      if (!date) { H.toast('Choose the date'); return; } if (!Number.isFinite(days) || !days) { H.toast('Enter the number of days'); return; }
+      const o = { mod: 'leaveadj', pool: $('#ap').value, date, days, note: $('#at').value.trim(), updated: Date.now() };
+      if (ex) await H.db.put('records', { ...ex, ...o }); else await H.db.add('records', { ...o, created: Date.now() });
+      LY = date.slice(0, 4); H.toast('Saved'); location.hash = '#/hours/lv';
+    });
+    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this entry?')) return; await H.db.del('records', ex.id); location.hash = '#/hours/lv'; });
   } };
 }
 
@@ -353,7 +451,7 @@ const parseSpan = v => {
   return NaN;
 };
 const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-const KINDNAMES = ['Annual leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
+const KINDNAMES = ['Annual leave', 'Overtime leave', 'Unpaid annual leave', 'Sick leave', 'Family responsibility', 'Study leave', 'Public holiday', 'Other'];
 const findCol = (hdr, names) => { const h = hdr.map(x => String(x ?? '').replace(/\*/g, '').trim().toLowerCase()); for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
 
 /* Reads the sheets of a file into work days and leave. Nothing is saved here. */
@@ -400,8 +498,8 @@ export function parseSheets(sheets) {
       }
       continue;
     }
-    const cType = findCol(hdr, ['type', 'kind', 'leave type', 'reason']), cFrom = findCol(hdr, ['from', 'from date', 'start date', 'first day', 'date']), cTo = findCol(hdr, ['to', 'to date', 'end date', 'last day']), cLen = findCol(hdr, ['time off', 'time off (hh:mm)', 'hours', 'duration', 'length']);
-    if (cFrom >= 0 && (cType >= 0 || cLen >= 0)) {
+    const cType = findCol(hdr, ['type', 'kind', 'leave type', 'reason']), cFrom = findCol(hdr, ['from', 'from date', 'start date', 'first day', 'date']), cTo = findCol(hdr, ['to', 'to date', 'end date', 'last day']), cLen = findCol(hdr, ['time off', 'time off (hh:mm)', 'hours', 'duration', 'length']), cDays = findCol(hdr, ['days', 'day count', 'no of days']), cRea = findCol(hdr, ['reason', 'note', 'notes', 'comment']);
+    if (cFrom >= 0 && (cType >= 0 || cLen >= 0 || cDays >= 0)) {
       for (const r of data) {
         if (r.every(x => x === '' || x == null)) continue;
         const from = parseDate(r[cFrom]), to = cTo >= 0 ? parseDate(r[cTo]) : '', len = cLen >= 0 ? parseSpan(r[cLen]) : null;
@@ -409,8 +507,12 @@ export function parseSheets(sheets) {
         if (len != null && !(len > 0)) { errs.push(`${sh.name} row ${r.n}: the time off is not clear`); continue; }
         if (to && to < from) { errs.push(`${sh.name} row ${r.n}: the last day is before the first day`); continue; }
         const t = String(cType >= 0 ? r[cType] : '').trim().toLowerCase();
-        const kind = KINDNAMES.find(k => k.toLowerCase() === t) || (/unpaid/.test(t) ? 'Unpaid annual leave' : /public|holiday/.test(t) ? 'Public holiday' : /sick/.test(t) ? 'Sick leave' : /famil/.test(t) ? 'Family responsibility' : /study|exam/.test(t) ? 'Study leave' : /annual|leave|vacation/.test(t) ? 'Annual leave' : 'Other');
-        leaves.push({ kind, from, to: len != null || to === from ? '' : to, mins: len != null ? len : null });
+        const kind = KINDNAMES.find(k => k.toLowerCase() === t) || (/unpaid/.test(t) ? 'Unpaid annual leave' : /overtime|\bot\b|time in lieu|toil/.test(t) ? 'Overtime leave' : /public|holiday/.test(t) ? 'Public holiday' : /sick/.test(t) ? 'Sick leave' : /famil/.test(t) ? 'Family responsibility' : /study|exam/.test(t) ? 'Study leave' : /annual|leave|vacation/.test(t) ? 'Annual leave' : 'Other');
+        let mins = len, end = to;
+        const nd = cDays >= 0 ? parseFloat(String(r[cDays]).replace(',', '.')) : NaN;
+        if (len == null && Number.isFinite(nd) && nd > 0) { if (nd < 1) mins = Math.round(nd * (reqFor(from, DEF) || DEF.mt)); else if (nd > 1 && !to) { let d = from, left = Math.round(nd) - 1, n = 0; while (left > 0 && n++ < 400) { d = addDays(d, 1); if (reqFor(d, DEF)) left--; } end = d; } }
+        const note = cRea >= 0 && cRea !== cType ? String(r[cRea] ?? '').trim() : '';
+        leaves.push({ kind, from, to: mins != null || end === from ? '' : end, mins: mins != null ? mins : null, note });
       }
       continue;
     }
@@ -466,6 +568,9 @@ export async function screen(a, b, c) {
     case 'leave': return leave(b || 'new', c);
     case 'stand': return stand(b || 'new');
     case 'ot': return overtime(b || 'new', c);
+    case 'lv': return lvScreen();
+    case 'lvset': return lvSet();
+    case 'lvadj': return lvAdj(b || 'new');
     case 'rules': return rules();
     case 'import': return importScreen();
     default: return main();
