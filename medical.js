@@ -36,12 +36,15 @@ async function hub() {
   const appr = claims.filter(c => c.date.startsWith(yr)).reduce((n, c) => n + (+c.approved || 0), 0);
   const bal = balance(sv), last = wl.sort((a, b) => b.age - a.age)[0];
   const it = (href, t, s) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0"><span class="t">${t}</span><span class="s">${s}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`;
-  return { html: `${back('#/more', 'More')}<h1>Medical</h1><div class="list">
+  return { html: `${back('#/more', 'More')}<h1>Medical</h1>
+    <div class="tiles"><a class="tile" href="#/medical/savings"><span class="t">${R(bal)}</span><span class="s">Medical savings balance</span></a><a class="tile" href="#/medical/claims"><span class="t">${R(appr)}</span><span class="s">Claims approved in ${yr}</span></a></div>
+    <div class="list">
     ${it('#/medical/claims', 'Medical aid claims', `${claims.length} saved${claims.length ? ', approved this year ' + R(appr) : ''}`)}
     ${it('#/medical/savings', 'Medical savings', `Balance ${R(bal)}`)}
     ${it('#/medical/wellness', 'Wellness day', last ? `${wl.length} saved, last at age ${last.age}` : 'Yearly checkups at work')}</div>
     <span class="note">Medical savings are not part of your budget, so they are kept out of Expenses.</span>` };
 }
+export async function homeStats() { const sv = await load('medsave'), cl = await load('medclaim'), yr = H.today().slice(0, 4); return { bal: balance(sv), has: sv.length > 0, claims: cl.filter(c => c.date.startsWith(yr)).reduce((n, c) => n + (+c.approved || 0), 0) }; }
 export async function counts() { const l = await H.db.getAll('records'); return l.filter(r => ['medclaim', 'medsave', 'wellness'].includes(r.mod)).length; }
 
 /* ---------- claims ---------- */

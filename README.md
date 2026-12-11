@@ -122,6 +122,12 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 - **Notes:** every day has a Note box. The note shows under the day in the month list.
 - **Import history:** Work > Import work times (or More > Import > Work hours). Download the template: the Work times sheet has Date, Clock in, Clock out and an optional Notes column (one row per clock in and out, same date twice for two pairs). The Leave sheet has Type, From, To, Days (1, 0.5...) or Time off (hh:mm), and Reason. A table with Date, Type, Days and Reason imports as it is. An optional Stand by sheet has From, To and Note. Days already saved in the app are skipped, so nothing is overwritten.
 
+## Layout (round 45)
+- **Work:** Summary, Days, Extras and Leave tabs under the month. The summary is one headline plus a grid (Required, Worked, Leave, AWOL, Extra, Stand by, OT x1.5, OT x2). Add a missed day is at the top of Days. Import and Work rules are under the three dots at the top.
+- **More:** a search box, sections grouped (Work and health, Family and home, Vehicles and tech, Hobbies), and the budget settings folded into Spending settings.
+- **Overview:** an At a glance block (hours this month, leave balance, medical savings, claims approved this year). The backup card turns amber after 7 days.
+- **Leave:** balance first, then leave taken, then folds for Month by month and Credit and set up. **Medical:** balance tiles at the top.
+
 ## Medical (More > Medical)
 - **Medical aid claims:** date, practice, amount claimed, rejected, discount, approved (worked out as amount minus rejected and discount, or type over it) and OTC. Filter by year and OTC. The summary shows the approved, claimed, rejected and discount totals. Import your Excel list from the Claims screen (columns Date, Practice, Amount, Rejected, Discount, Approved, OTC, Notes), or More > Import > Medical aid claims.
 - **Medical savings:** kept out of Expenses so it does not touch the budget. The balance is the opening balance plus the monthly savings minus what you spent from it. Tap "Add R600 for this month" once a month (the amount can be changed), and add expenses with +, for example Dentist. Import history with the template.
@@ -142,8 +148,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v69`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v69`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v70`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v70`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 

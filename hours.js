@@ -96,6 +96,7 @@ export function monthData(ym, data, cfg, today, nowM) {
 }
 
 let HM = null;   // month shown
+let WT = 'sum';
 const back = (href, label) => `<a class="back" href="${href}">${H.svg(H.ICON.back, 18, 2)} ${label}</a>`;
 const monthLabel = ym => `${MN[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
 const shiftMonth = (ym, n) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
@@ -117,6 +118,11 @@ async function clockNow() {
   await saveDay(today, p, rec); H.render(true);
 }
 /* A small card for the Overview screen */
+export async function homeStats() {
+  const cfg = await loadCfg(), data = await loadAll(), today = H.today(), md = monthData(today.slice(0, 7), data, cfg, today, nowMin()), lc = await loadLvCfg();
+  const lr = leaveCalc(today.slice(0, 4), data, lc, cfg).rows[+today.slice(5, 7) - 1], b = md.t.bal;
+  return { bal: b, balText: md.start ? (b < 0 ? 'AWOL ' + hm(-b) : 'Ahead ' + hm(b)) : 'No hours yet', annual: lr ? fd(lr.closeA) : '0', ot: lr ? fd(lr.closeO) : '0', setup: !!(await H.db.getSetting('leaveCfg', null)) };
+}
 export async function homeCard() {
   const cfg = await loadCfg(), data = await loadAll(), today = H.today(), tr = data.days.find(d => d.date === today);
   const tc = calcDay(today, tr ? tr.punches : [], creditMap(data.leaves, cfg)[today] || 0, cfg, nowMin());
@@ -140,7 +146,6 @@ async function main() {
       <button class="btn big" id="clk">${isOpen ? 'Clock out now' : 'Clock in now'}</button>
       <a class="link" href="#/hours/day/${today}">Add or change today's times</a></div>`;
   const yday = addDays(today, -1);
-  const otherDay = `<div class="card"><h2>Another day</h2><span class="note">Add or fix the times for a day you missed.</span><div class="row" style="gap:10px"><input type="date" id="od" value="${yday}" style="flex:1;min-width:0"><button class="btn" id="og" style="width:auto;flex:none;padding:0 18px">Open</button></div></div>`;
   const weeks = {};
   for (const r of md.rows) if (r.counted) { const w = addDays(r.date, -((dow(r.date) + 6) % 7)); (weeks[w] = weeks[w] || { req: 0, got: 0 }); weeks[w].req += r.c.req; weeks[w].got += r.c.net + r.c.credit; }
   const wk = Object.keys(weeks).sort().reverse();
@@ -163,24 +168,37 @@ async function main() {
   const lcfg = await loadLvCfg(), lcalc = leaveCalc(HM.slice(0, 4), data, lcfg, cfg), curm = Math.min(11, Math.max(0, (HM.slice(0, 4) === today.slice(0, 4) ? +today.slice(5, 7) : 12) - 1)), lrow = lcalc.rows[curm];
   const lvSum = lrow ? `Annual ${fd(lrow.closeA)} days, overtime leave ${fd(lrow.closeO)} days` : 'Balances, leave taken and public holidays';
   const bal = t.bal;
-  return { html: `<h1>Work hours</h1>${todayCard}${otherDay}
+  const sub = (k, v) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`;
+  const tabs = [['sum', 'Summary'], ['days', 'Days'], ['ext', 'Extras'], ['lv', 'Leave']];
+  const pane = (k, h) => `<div class="wpane" data-p="${k}"${WT === k ? '' : ' hidden'}>${h}</div>`;
+  return { html: `<div class="row between"><h1>Work hours</h1><button class="btn ghost" id="wm" aria-label="More options" aria-expanded="false" style="width:48px;flex:none;padding:0;font-size:22px;line-height:1">&#8943;</button></div>
+    <div class="list" id="wmenu" hidden><a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a></div>
+    ${todayCard}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
-    <div class="card"><span class="sub">${bal < 0 ? 'AWOL still to work back' : 'Ahead of the required hours'}</span><span class="big" style="color:var(--${bal < 0 ? 'red' : 'green-text'})">${hm(Math.abs(bal))}</span>
-      <div class="kv"><span>Required</span><b>${hm(t.req)}</b></div><div class="kv"><span>Worked (lunch taken off)</span><b>${hm(t.net)}</b></div><div class="kv"><span>Leave and public holidays</span><b>${hm(t.credit)}</b></div>
-      <div class="kv"><span>Short (AWOL)</span><b>${hm(t.short)}</b></div><div class="kv"><span>Extra worked</span><b>${hm(t.extra)}</b></div><div class="kv"><span>Days on stand by</span><b>${standDays(HM, data.stands)}</b></div><div class="kv"><span>Overtime x1.5</span><b>${hm(otm.x15)}</b></div><div class="kv"><span>Overtime x2</span><b>${hm(otm.x2)}</b></div>
-      <span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Includes today so far. Extra time on other days works off AWOL time.` : 'Clock in or add your times to start.'}</span></div>
-    ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}
-    <div class="col" style="gap:8px"><h2>Days</h2>${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}</div>
-    <a class="item" href="#/hours/lv"><span class="col" style="flex:1;min-width:0"><span class="t">Leave</span><span class="s">${lvSum}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
-    <div class="col" style="gap:8px"><div class="row between"><h2>Overtime</h2><a class="link" href="#/hours/ot/new">Add</a></div>${otHtml ? `<div class="list">${otHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Overtime does not change your hours and does not fill AWOL. Weekdays x1.5, Saturday the first 5 hours x1.5 then x2, Sunday x2. Add one entry for each start and end time.</span></div>
-    <div class="col" style="gap:8px"><div class="row between"><h2>Stand by</h2><a class="link" href="#/hours/stand/new">Add</a></div>${sbHtml ? `<div class="list">${sbHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Stand by does not change your hours. It only counts the days.</span></div>
-    <a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
-    <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
+    <div class="wtabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-t="${k}" aria-selected="${WT === k}">${n}</button>`).join('')}</div>
+    ${pane('sum', `<div class="card"><span class="sub">${bal < 0 ? 'AWOL still to work back' : 'Ahead of the required hours'}</span><span class="big" style="color:var(--${bal < 0 ? 'red' : 'green-text'})">${hm(Math.abs(bal))}</span>
+      <div class="stats">${sub('Required', hm(t.req))}${sub('Worked', hm(t.net))}${sub('Leave', hm(t.credit))}${sub('AWOL', hm(t.short))}${sub('Extra', hm(t.extra))}${sub('Stand by', standDays(HM, data.stands) + ' d')}${sub('OT x1.5', hm(otm.x15))}${sub('OT x2', hm(otm.x2))}</div>
+      <details class="nsec"><summary>About these numbers</summary><div class="nin"><span class="note">${md.start ? `Counting from ${dmy(md.start)}, your first entry. Includes today so far. Worked has the lunch taken off. Extra time on other days works off AWOL time. Overtime and stand by never change your hours.` : 'Clock in or add your times to start.'}</span></div></details></div>
+      ${wk.length ? `<details class="nsec"><summary>Weeks (40:00 is the target)</summary><div class="nin">${wk.map(w => `<div class="kv"><span>Week of ${dm(w)}</span><b>${hm(weeks[w].got)} of ${hm(weeks[w].req)}</b></div>`).join('')}</div></details>` : ''}`)}
+    ${pane('days', `<div class="row" style="gap:10px"><input type="date" id="od" value="${yday}" style="flex:1;min-width:0" aria-label="Day to add or fix"><button class="btn ghost" id="og" style="width:auto;flex:none;padding:0 16px">Add a missed day</button></div>
+      ${rowsHtml ? `<div class="list">${rowsHtml}</div>` : '<div class="empty">No days to show yet.</div>'}`)}
+    ${pane('ext', `<div class="col" style="gap:8px"><div class="row between"><h2>Overtime</h2><a class="link" href="#/hours/ot/new">Add</a></div>${otHtml ? `<div class="list">${otHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Does not change your hours or fill AWOL. Weekdays x1.5, Saturday the first 5 hours x1.5 then x2, Sunday x2. One entry for each start and end time.</span></div>
+      <div class="col" style="gap:8px"><div class="row between"><h2>Stand by</h2><a class="link" href="#/hours/stand/new">Add</a></div>${sbHtml ? `<div class="list">${sbHtml}</div>` : '<div class="empty">None this month.</div>'}<span class="note">Stand by does not change your hours. It only counts the days.</span></div>`)}
+    ${pane('lv', `<a class="item" href="#/hours/lv"><span class="col" style="flex:1;min-width:0"><span class="t">Leave balance</span><span class="s">${lvSum}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
+      <div class="col" style="gap:8px"><div class="row between"><h2>Leave this month</h2><a class="link" href="#/hours/leave/new">Add</a></div>${lvHtml ? `<div class="list">${lvHtml}</div>` : '<div class="empty">None this month.</div>'}</div>`)}`,
   bind(root) {
     root.querySelector('#mp').addEventListener('click', () => { HM = shiftMonth(HM, -1); H.render(true); });
     root.querySelector('#mn').addEventListener('click', () => { HM = shiftMonth(HM, 1); H.render(true); });
     root.querySelector('#clk').addEventListener('click', clockNow);
     root.querySelector('#og').addEventListener('click', () => { const v = root.querySelector('#od').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { H.toast('Choose a date'); return; } location.hash = '#/hours/day/' + v; });
+    const m = root.querySelector('#wm'), mm = root.querySelector('#wmenu');
+    m.addEventListener('click', () => { mm.hidden = !mm.hidden; m.setAttribute('aria-expanded', String(!mm.hidden)); });
+    root.querySelectorAll('.wtabs button').forEach(bt => bt.addEventListener('click', () => {
+      WT = bt.dataset.t;
+      root.querySelectorAll('.wtabs button').forEach(x => x.setAttribute('aria-selected', String(x === bt)));
+      root.querySelectorAll('.wpane').forEach(p => { p.hidden = p.dataset.p !== WT; });
+    }));
   } };
 }
 
@@ -327,14 +345,14 @@ async function lvScreen() {
     <div class="row" style="gap:10px"><button class="btn ghost" id="py" style="flex:none;width:52px">${H.svg(H.ICON.back, 18, 2)}</button><div class="card" style="flex:1;text-align:center;padding:10px"><b>${year}</b></div><button class="btn ghost" id="ny" style="flex:none;width:52px">${H.svg(H.ICON.chev, 18, 2)}</button></div>
     ${!set ? '<div class="card"><h2>Set up your balances first</h2><span class="note">Enter your opening annual leave, the monthly amount you earn and your overtime leave days. Use the January figures from your sheet.</span><a class="btn" href="#/hours/lvset">Set up balances</a></div>' : ''}
     <div class="card"><span class="sub">Annual leave left (end of ${MONTHS[cm - 1]})</span><span class="big">${cur ? fd(cur.closeA) : '0'} days</span>
-      <div class="kv"><span>Overtime leave owed to you</span><b style="${cur && cur.closeO < -0.001 ? 'color:var(--red)' : ''}">${cur ? (cur.closeO > 0.001 ? fd(cur.closeO) + ' days' : cur.closeO < -0.001 ? fd(cur.closeO) + ' days (more taken than owed)' : 'Used up') : '0 days'}</b></div><div class="kv"><span>Annual and overtime together</span><b>${cur ? fd(cur.total) : '0'} days</b></div><div class="kv"><span>Annual at the end of December</span><b>${last ? fd(last.closeA) : '0'} days</b></div></div>
-    <div class="card"><h2>Leave taken in ${year}</h2>${Object.keys(calc.byKind).length ? Object.entries(calc.byKind).map(([k, n]) => `<div class="kv"><span>${esc(k)}</span><b>${fd(n)}</b></div>`).join('') : '<span class="note">None yet.</span>'}</div>
-    <div class="card"><h2>Month by month (days)</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13.5px"><tr style="opacity:.75"><th style="text-align:left;padding:6px 8px 6px 0">Month</th><th style="${th}">Opening</th><th style="${th}">Earned</th><th style="${th}">Credit</th><th style="${th}">Taken</th><th style="${th}">Annual</th><th style="${th}">Overtime</th><th style="${th}">Total</th></tr>
-      ${calc.rows.map(r => `<tr${r.m === cm ? ' style="font-weight:700"' : ''}><td style="padding:6px 8px 6px 0">${MONTHS[r.m - 1]}</td><td style="${th}">${fd(r.openA)}</td><td style="${th}">${fd(r.acc)}</td><td style="${th}">${r.cred ? fd(r.cred) : ''}</td><td style="${th}">${r.takenA ? fd(r.takenA) : ''}</td><td style="${th}">${fd(r.closeA)}</td><td style="${th}">${fd(r.closeO)}</td><td style="${th}">${fd(r.total)}</td></tr>`).join('')}</table></div>
-      <span class="note">Annual = opening + earned + credit - taken. Overtime leave is its own pool that only goes down as you use it. Sick leave, unpaid leave and public holidays do not change either balance, and a public holiday inside a leave period is not counted as a leave day.</span></div>
+      <div class="kv"><span>Overtime leave owed to you</span><b style="${cur && cur.closeO < -0.001 ? 'color:var(--red)' : ''}">${cur ? (cur.closeO > 0.001 ? fd(cur.closeO) + ' days' : cur.closeO < -0.001 ? fd(cur.closeO) + ' days (more taken than owed)' : 'Used up') : '0 days'}</b></div><div class="kv"><span>Annual and overtime together</span><b>${cur ? fd(cur.total) : '0'} days</b></div>${cm === 12 ? '' : `<div class="kv"><span>Annual at the end of December</span><b>${last ? fd(last.closeA) : '0'} days</b></div>`}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Leave taken</h2><a class="link" href="#/hours/leave/new">Add</a></div>${list.length ? `<div class="list">${list.map(l => `<a class="item" href="#/hours/leave/${l.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(l.from)}${l.to && l.to !== l.from ? ' to ' + dmy(l.to) : ''}, ${esc(l.kind)}</span><span class="s">${esc(l.note || '')}</span></span><span class="pill">${fd(daysOf(l))} day${daysOf(l) === 1 ? '' : 's'}</span></a>`).join('')}</div>` : '<div class="empty">No leave captured for this year.</div>'}</div>
-    <div class="col" style="gap:8px"><div class="row between"><h2>Credit and bought leave</h2><a class="link" href="#/hours/lvadj/new">Add</a></div>${adjs.length ? `<div class="list">${adjs.map(a => `<a class="item" href="#/hours/lvadj/${a.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(a.date)}, ${esc(a.pool)}</span><span class="s">${esc(a.note || '')}</span></span><span class="pill">${+a.days > 0 ? '+' : ''}${fd(+a.days)}</span></a>`).join('')}</div>` : '<div class="empty">None. Use this for bought leave or leave credited to you.</div>'}</div>
-    <a class="item" href="#/hours/lvset"><span class="col" style="flex:1"><span class="t">Balance set up</span><span class="s">Opening balance, monthly earned, start year</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
+    <div class="card"><h2>Leave taken in ${year}</h2>${Object.keys(calc.byKind).length ? Object.entries(calc.byKind).map(([k, n]) => `<div class="kv"><span>${esc(k)}</span><b>${fd(n)}</b></div>`).join('') : '<span class="note">None yet.</span>'}</div>
+    <details class="nsec"><summary>Month by month (days)</summary><div class="nin"><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13.5px"><tr style="opacity:.75"><th style="text-align:left;padding:6px 8px 6px 0">Month</th><th style="${th}">Opening</th><th style="${th}">Earned</th><th style="${th}">Credit</th><th style="${th}">Taken</th><th style="${th}">Annual</th><th style="${th}">Overtime</th><th style="${th}">Total</th></tr>
+      ${calc.rows.map(r => `<tr${r.m === cm ? ' style="font-weight:700"' : ''}><td style="padding:6px 8px 6px 0">${MONTHS[r.m - 1]}</td><td style="${th}">${fd(r.openA)}</td><td style="${th}">${fd(r.acc)}</td><td style="${th}">${r.cred ? fd(r.cred) : ''}</td><td style="${th}">${r.takenA ? fd(r.takenA) : ''}</td><td style="${th}">${fd(r.closeA)}</td><td style="${th}">${fd(r.closeO)}</td><td style="${th}">${fd(r.total)}</td></tr>`).join('')}</table></div>
+      <span class="note">Annual = opening + earned + credit - taken. Overtime leave is its own pool that only goes down as you use it. Sick leave, unpaid leave and public holidays do not change either balance, and a public holiday inside a leave period is not counted as a leave day.</span></div></details>
+    <details class="nsec"><summary>Credit, bought leave and set up</summary><div class="nin col" style="gap:10px"><div class="col" style="gap:8px"><div class="row between"><h2>Credit and bought leave</h2><a class="link" href="#/hours/lvadj/new">Add</a></div>${adjs.length ? `<div class="list">${adjs.map(a => `<a class="item" href="#/hours/lvadj/${a.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(a.date)}, ${esc(a.pool)}</span><span class="s">${esc(a.note || '')}</span></span><span class="pill">${+a.days > 0 ? '+' : ''}${fd(+a.days)}</span></a>`).join('')}</div>` : '<div class="empty">None. Use this for bought leave or leave credited to you.</div>'}</div>
+    <a class="item" href="#/hours/lvset"><span class="col" style="flex:1"><span class="t">Balance set up</span><span class="s">Opening balance, monthly earned, start year</span></span>${H.svg(H.ICON.chev, 20, 2)}</a></div></details>`,
   bind(root) {
     const yi = years.indexOf(year);
     root.querySelector('#py').addEventListener('click', () => { LY = String(+year - 1); H.render(true); });

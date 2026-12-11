@@ -9,7 +9,7 @@ import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
 import * as md from './medical.js';
-const BUILD = 69;  // matches VERSION in sw.js
+const BUILD = 70;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -130,8 +130,8 @@ async function Home() {
   const pct = Math.min(100, budget ? spent / budget * 100 : 0);
   const top = sumBy(month, 'category')[0];
   const last = await db.getSetting('lastBackup', null);
-  const stale = all.length && (!last || Date.now() - last > 14 * 864e5);
-  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts(), hc = await hr.homeCard();
+  const stale = !last || Date.now() - last > 7 * 864e5;
+  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts(), hc = await hr.homeCard(), hs = await hr.homeStats(), ms = await md.homeStats();
   const tile = (href, t, n) => `<a class="tile" href="${href}"><span class="t">${t}</span><span class="s">${n ? n + ' saved' : 'Nothing yet'}</span></a>`;
   return { html: `
     <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
@@ -143,10 +143,14 @@ async function Home() {
     </div>
     <a class="btn" href="#/spend">${svg(ICON.plus, 20, 2)} Add expense</a>
     ${hc.html}
-    <div class="card"><div class="row between"><div class="col" style="min-width:0"><span class="sub">Last backed up</span><span class="t" style="font-size:18px;font-weight:700">${last ? fmtStamp(new Date(last)) : 'Never'}</span></div><button class="btn ghost" id="hbk" style="width:auto;flex:none;padding:0 16px">Back up now</button></div>${stale ? `<span class="pill amber" style="align-self:flex-start">${last ? 'Over 2 weeks ago' : 'Not backed up yet'}</span>` : ''}</div>
+    <div class="card"><div class="row between"><div class="col" style="min-width:0"><span class="sub">Last backed up</span><span class="t" style="font-size:18px;font-weight:700">${last ? fmtStamp(new Date(last)) : 'Never'}</span></div><button class="btn ghost" id="hbk" style="width:auto;flex:none;padding:0 16px">Back up now</button></div>${stale ? `<span class="pill amber" style="align-self:flex-start">${last ? 'Over a week ago' : 'Not backed up yet'}</span>` : ''}</div>
     ${att.length ? `<div class="col" style="gap:8px"><h2>Needs attention</h2><div class="list">${att.slice(0, 6).map(x => `<a class="item" href="${x.href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.s)}</span></span><span class="pill ${x.pill[1]}">${esc(x.pill[0])}</span></a>`).join('')}</div></div>` : ''}
-    <div class="col" style="gap:8px"><h2>Your sections</h2><div class="tiles">
-      ${tile('#/grades', 'Grades', gcount)}${tile('#/hub/aquariums', 'Aquariums', (cnt.tanks || 0))}${tile('#/m/water', 'Water readings', cnt.water)}
+    <div class="col" style="gap:8px"><h2>At a glance</h2><div class="tiles">
+      <a class="tile" href="#/hours"><span class="t">${hs.balText}</span><span class="s">Work hours this month</span></a>
+      <a class="tile" href="#/hours/lv"><span class="t">${hs.setup ? hs.annual + ' days' : 'Set up'}</span><span class="s">${hs.setup ? 'Annual leave, overtime ' + hs.ot : 'Leave balance'}</span></a>
+      <a class="tile" href="#/medical/savings"><span class="t">${ms.has ? money(ms.bal, true) : 'Set up'}</span><span class="s">Medical savings</span></a>
+      <a class="tile" href="#/medical/claims"><span class="t">${money(ms.claims, true)}</span><span class="s">Claims approved this year</span></a>
+      ${gcount ? tile('#/grades', 'Grades', gcount) : ''}${cnt.tanks ? tile('#/hub/aquariums', 'Aquariums', cnt.tanks) : ''}${cnt.water ? tile('#/m/water', 'Water readings', cnt.water) : ''}
     </div></div>
     <div class="col"><h2>Latest expenses</h2></div>
     ${rows(all.slice(0, 3)) }`,
@@ -372,18 +376,27 @@ async function More() {
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
   const link = (href, t, s, right) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}</span></span>${right || svg(ICON.chev, 20, 2)}</a>`;
+  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'Windows']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
+  const seen = new Set(), grouped = GROUPS.map(([g, names]) => [g, names.map(n => secs.find(x => x.t === n)).filter(Boolean)]);
+  grouped.forEach(([, l]) => l.forEach(x => seen.add(x.t)));
+  const rest = secs.filter(x => !seen.has(x.t)); if (rest.length) grouped.push(['Other', rest]);
+  const secLink = x => link(x.href, esc(x.t), esc(x.s) + (x.n ? ', ' + x.n + (x.u ? ' ' + x.u : ' saved') : ''));
   return { html: `
     <h1>More</h1>
+    <input type="search" id="msq" class="msearch" placeholder="Search sections" autocomplete="off" aria-label="Search sections">
+    <div id="mlist" class="col" style="gap:18px">
+    ${grouped.map(([g, l]) => `<div class="mgroup" data-g><h2>${g}</h2><div class="list">${l.sort((p, q) => p.t.localeCompare(q.t)).map(x => `<div data-s="${esc((x.t + ' ' + x.s).toLowerCase())}">${secLink(x)}</div>`).join('')}</div></div>`).join('')}
+    </div>
+    <p class="note" id="mnone" hidden>No section matches that.</p>
     <div class="col" style="gap:8px"><h2>Spending</h2>
-      <div class="card"><span class="sub">Monthly budget</span>
-        <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
-      <div class="list">
-        ${link('#/period', 'Budget month', rangeLabel(curP()))}
-        ${link('#/categories', 'Categories', 'Add, rename or remove spending categories')}
-        ${link('#/stores', 'Stores', 'Add, rename or merge stores and set their default category')}
-      </div></div>
-    <div class="col" style="gap:8px"><h2>Your sections</h2><span class="note" style="margin-top:-4px">Work hours and Games are on the bottom bar.</span>
-      <div class="list">${secs.map(x => link(x.href, esc(x.t), esc(x.s) + (x.n ? ', ' + x.n + (x.u ? ' ' + x.u : ' saved') : ''))).join('')}</div></div>
+      <details class="nsec"><summary>Spending settings</summary><div class="nin col" style="gap:10px">
+        <div class="card"><span class="sub">Monthly budget</span>
+          <div class="row"><input type="text" id="budget" inputmode="decimal" value="${budget}" aria-label="Monthly budget"><button class="btn" id="sb" style="width:auto;padding:0 20px;min-height:48px;font-size:15px">Save</button></div></div>
+        <div class="list">
+          ${link('#/period', 'Budget month', rangeLabel(curP()))}
+          ${link('#/categories', 'Categories', 'Add, rename or remove spending categories')}
+          ${link('#/stores', 'Stores', 'Add, rename or merge stores and set their default category')}
+        </div></div></details></div>
     <div class="col" style="gap:8px"><h2>Data and privacy</h2>
       <div class="list">
         ${link('#/import', 'Import from Excel or CSV', 'Fill in a template to bring in expenses or any section')}
@@ -392,6 +405,12 @@ async function More() {
       </div></div>
     <p class="note" id="ver">Your data is stored only on this phone.</p>`,
   bind(root) {
+    const q = $('#msq', root);
+    q.addEventListener('input', () => {
+      const v = q.value.trim().toLowerCase(); let any = false;
+      root.querySelectorAll('[data-g]').forEach(g => { let n = 0; g.querySelectorAll('[data-s]').forEach(r => { const hit = !v || r.dataset.s.includes(v); r.hidden = !hit; if (hit) n++; }); g.hidden = !n; if (n) any = true; });
+      $('#mnone', root).hidden = any;
+    });
     $('#ver', root).textContent = 'App version ' + BUILD + '. Your data is stored only on this phone.';
     fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => { const m = t.match(/lt-v(\d+)/); if (m && +m[1] > BUILD && $('#ver', root)) $('#ver', root).innerHTML += ' <b style="color:#E8B04A">Version ' + m[1] + ' is on the server. Close the app completely and open it again. If this stays, upload every file from the latest zip again.</b>'; }).catch(() => {});
     $('#sb', root).addEventListener('click', async () => {
