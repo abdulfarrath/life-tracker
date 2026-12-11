@@ -288,16 +288,18 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 let LY = null;
 const loadLvCfg = async () => ({ start: H.today().slice(0, 4), openA: 0, acc: 1.75, openO: 0, ...(await H.db.getSetting('leaveCfg', {})) });
 /* the days of each leave entry as [date, days] */
-export function leaveDays(l, cfg) {
+export const holidaySet = (leaves, cfg) => { const h = new Set(); for (const l of leaves) if (l.kind === 'Public holiday' && !(l.mins != null && l.mins !== '')) for (const [d] of leaveDays(l, cfg)) h.add(d); return h; };
+export function leaveDays(l, cfg, hol) {
   if (!l.from) return [];
+  if (hol && l.kind !== 'Public holiday') return leaveDays(l, cfg).filter(([d]) => !hol.has(d));
   if (l.mins != null && l.mins !== '') { const r = reqFor(l.from, cfg) || cfg.mt; return [[l.from, +l.mins / r]]; }
   const o = []; for (let d = l.from, n = 0; d <= (l.to || l.from) && n < 400; d = addDays(d, 1), n++) if (reqFor(d, cfg)) o.push([d, 1]);
   return o;
 }
 /* Month by month balances: annual opening + accrual + credit - taken; overtime leave separately. Chains from the start year. */
 export function leaveCalc(year, data, lc, cfg) {
-  const y0 = +lc.start || +year, taken = { A: {}, O: {} }, byKind = {}, adj = { A: {}, O: {} };
-  for (const l of data.leaves) for (const [d, n] of leaveDays(l, cfg)) {
+  const y0 = +lc.start || +year, taken = { A: {}, O: {} }, byKind = {}, adj = { A: {}, O: {} }, hol = holidaySet(data.leaves, cfg);
+  for (const l of data.leaves) for (const [d, n] of leaveDays(l, cfg, hol)) {
     const ym = d.slice(0, 7), p = l.kind === 'Annual leave' ? 'A' : l.kind === 'Overtime leave' ? 'O' : null;
     if (p) taken[p][ym] = (taken[p][ym] || 0) + n;
     if (d.startsWith(year)) byKind[l.kind] = (byKind[l.kind] || 0) + n;
@@ -319,7 +321,7 @@ async function lvScreen() {
   const cm = year === today.slice(0, 4) ? +today.slice(5, 7) : 12, cur = calc.rows[cm - 1], last = calc.rows[11];
   const list = data.leaves.filter(l => (l.to || l.from) >= year + '-01-01' && l.from <= year + '-12-31').sort((a, b) => b.from.localeCompare(a.from));
   const adjs = data.adjs.filter(a => a.date.startsWith(year)).sort((a, b) => b.date.localeCompare(a.date));
-  const daysOf = l => leaveDays(l, cfg).filter(([d]) => d.startsWith(year)).reduce((n, x) => n + x[1], 0);
+  const hol = holidaySet(data.leaves, cfg), daysOf = l => leaveDays(l, cfg, hol).filter(([d]) => d.startsWith(year)).reduce((n, x) => n + x[1], 0);
   const th = 'padding:6px 8px;text-align:right;white-space:nowrap';
   return { html: `${back('#/hours', 'Work hours')}<div class="head"><div class="col"><span class="sub">Work hours</span><h1>Leave</h1></div><a class="fab" href="#/hours/leave/new" aria-label="Add leave">${H.svg(H.ICON.plus, 22, 2)}</a></div>
     <div class="row" style="gap:10px"><button class="btn ghost" id="py" style="flex:none;width:52px">${H.svg(H.ICON.back, 18, 2)}</button><div class="card" style="flex:1;text-align:center;padding:10px"><b>${year}</b></div><button class="btn ghost" id="ny" style="flex:none;width:52px">${H.svg(H.ICON.chev, 18, 2)}</button></div>
@@ -329,7 +331,7 @@ async function lvScreen() {
     <div class="card"><h2>Leave taken in ${year}</h2>${Object.keys(calc.byKind).length ? Object.entries(calc.byKind).map(([k, n]) => `<div class="kv"><span>${esc(k)}</span><b>${fd(n)}</b></div>`).join('') : '<span class="note">None yet.</span>'}</div>
     <div class="card"><h2>Month by month (days)</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13.5px"><tr style="opacity:.75"><th style="text-align:left;padding:6px 8px 6px 0">Month</th><th style="${th}">Opening</th><th style="${th}">Earned</th><th style="${th}">Credit</th><th style="${th}">Taken</th><th style="${th}">Annual</th><th style="${th}">Overtime</th><th style="${th}">Total</th></tr>
       ${calc.rows.map(r => `<tr${r.m === cm ? ' style="font-weight:700"' : ''}><td style="padding:6px 8px 6px 0">${MONTHS[r.m - 1]}</td><td style="${th}">${fd(r.openA)}</td><td style="${th}">${fd(r.acc)}</td><td style="${th}">${r.cred ? fd(r.cred) : ''}</td><td style="${th}">${r.takenA ? fd(r.takenA) : ''}</td><td style="${th}">${fd(r.closeA)}</td><td style="${th}">${fd(r.closeO)}</td><td style="${th}">${fd(r.total)}</td></tr>`).join('')}</table></div>
-      <span class="note">Annual = opening + earned + credit - taken. Overtime leave is its own pool that only goes down as you use it. Sick leave, unpaid leave and public holidays do not change either balance.</span></div>
+      <span class="note">Annual = opening + earned + credit - taken. Overtime leave is its own pool that only goes down as you use it. Sick leave, unpaid leave and public holidays do not change either balance, and a public holiday inside a leave period is not counted as a leave day.</span></div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Leave taken</h2><a class="link" href="#/hours/leave/new">Add</a></div>${list.length ? `<div class="list">${list.map(l => `<a class="item" href="#/hours/leave/${l.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(l.from)}${l.to && l.to !== l.from ? ' to ' + dmy(l.to) : ''}, ${esc(l.kind)}</span><span class="s">${esc(l.note || '')}</span></span><span class="pill">${fd(daysOf(l))} day${daysOf(l) === 1 ? '' : 's'}</span></a>`).join('')}</div>` : '<div class="empty">No leave captured for this year.</div>'}</div>
     <div class="col" style="gap:8px"><div class="row between"><h2>Credit and bought leave</h2><a class="link" href="#/hours/lvadj/new">Add</a></div>${adjs.length ? `<div class="list">${adjs.map(a => `<a class="item" href="#/hours/lvadj/${a.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(a.date)}, ${esc(a.pool)}</span><span class="s">${esc(a.note || '')}</span></span><span class="pill">${+a.days > 0 ? '+' : ''}${fd(+a.days)}</span></a>`).join('')}</div>` : '<div class="empty">None. Use this for bought leave or leave credited to you.</div>'}</div>
     <a class="item" href="#/hours/lvset"><span class="col" style="flex:1"><span class="t">Balance set up</span><span class="s">Opening balance, monthly earned, start year</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
