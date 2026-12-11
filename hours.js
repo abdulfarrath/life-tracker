@@ -61,15 +61,16 @@ export function creditMap(leaves, cfg) {
 }
 
 export const tin = (attr, v) => `<input type="text" class="tmask" inputmode="numeric" maxlength="5" placeholder="HH:mm" autocomplete="off" ${attr} value="${H.esc(v || '')}">`;
-const fixTime = s => { const d = String(s || '').replace(/\D/g, '').slice(0, 4); if (!d) return ''; let hh, mm; if (d.length <= 2) { hh = d; mm = '00'; } else if (d.length === 3) { hh = '0' + d[0]; mm = d.slice(1); } else { hh = d.slice(0, 2); mm = d.slice(2); } return `${pad(Math.min(23, +hh))}:${pad(Math.min(59, +mm))}`; };
+const fixTime = s => { const d = String(s || '').replace(/\D/g, '').slice(0, 4); if (!d) return ''; let hh, mm; if (d.length <= 2) { hh = d; mm = '00'; } else if (d.length === 3) { hh = '0' + d[0]; mm = d.slice(1); } else { hh = d.slice(0, 2); mm = d.slice(2); } return +hh === 24 && +mm === 0 ? '24:00' : `${pad(Math.min(23, +hh))}:${pad(Math.min(59, +mm))}`; };
 const maskTimes = root => {
-  root.addEventListener('input', e => { const t = e.target; if (!t.classList || !t.classList.contains('tmask')) return; const d = t.value.replace(/\D/g, '').slice(0, 4); let hh = d.slice(0, 2); if (hh.length === 2 && +hh > 23) hh = '23'; let o = hh + d.slice(2); if (o.length > 2) o = o.slice(0, 2) + ':' + o.slice(2); if (+o.slice(3, 5) > 59 && o.length >= 5) o = o.slice(0, 3) + '59'; t.value = o; });
+  root.addEventListener('input', e => { const t = e.target; if (!t.classList || !t.classList.contains('tmask')) return; const d = t.value.replace(/\D/g, '').slice(0, 4); let hh = d.slice(0, 2); if (hh.length === 2 && +hh > 23 && !(hh === '24' && /^0*$/.test(d.slice(2)))) hh = '23'; let o = hh + d.slice(2); if (o.length > 2) o = o.slice(0, 2) + ':' + o.slice(2); if (+o.slice(3, 5) > 59 && o.length >= 5) o = o.slice(0, 3) + '59'; t.value = o; });
   root.addEventListener('focusout', e => { const t = e.target; if (t.classList && t.classList.contains('tmask')) t.value = fixTime(t.value); });
 };
 const loadCfg = async () => ({ ...DEF, ...(await H.db.getSetting('hoursCfg', {})) });
 const loadAll = async () => { const l = await H.db.getAll('records'); return { days: l.filter(r => r.mod === 'workday'), leaves: l.filter(r => r.mod === 'leave'), stands: l.filter(r => r.mod === 'standby'), ots: l.filter(r => r.mod === 'overtime') }; };
 /* Overtime: Mon to Fri x1.5, Saturday first 5 hours x1.5 then x2, Sunday x2. Returns minutes at each rate for one date's entries. */
-export const otSplit = (date, entries) => { let t = 0, a = 0, b = 0; const d = dow(date); for (const e of entries.slice().sort((p, q) => (toMin(p.from) ?? 0) - (toMin(q.from) ?? 0))) { const m = Math.max(0, (toMin(e.to) ?? 0) - (toMin(e.from) ?? 0)); if (d === 0) b += m; else if (d === 6) { const lo = Math.max(0, Math.min(m, 300 - t)); a += lo; b += m - lo; t += m; } else a += m; } return { x15: a, x2: b }; };
+const otEnd = (e, a) => { const t = toMin(e.to) ?? 0; return t === 0 && a > 0 ? 1440 : t; };
+export const otSplit = (date, entries) => { let t = 0, a = 0, b = 0; const d = dow(date); for (const e of entries.slice().sort((p, q) => (toMin(p.from) ?? 0) - (toMin(q.from) ?? 0))) { const a0 = toMin(e.from) ?? 0, m = Math.max(0, otEnd(e, a0) - a0); if (d === 0) b += m; else if (d === 6) { const lo = Math.max(0, Math.min(m, 300 - t)); a += lo; b += m - lo; t += m; } else a += m; } return { x15: a, x2: b }; };
 export const otMonth = (ym, ots) => { const by = {}; ots.filter(o => o.date.startsWith(ym)).forEach(o => (by[o.date] = by[o.date] || []).push(o)); return Object.entries(by).reduce((n, [d, e]) => { const r = otSplit(d, e); return { x15: n.x15 + r.x15, x2: n.x2 + r.x2 }; }, { x15: 0, x2: 0 }); };
 /* number of days of month ym (YYYY-MM) that fall inside any stand by period */
 export const standDays = (ym, stands) => { const [y, mo] = ym.split('-').map(Number), last = new Date(y, mo, 0).getDate(); let n = 0; for (let d = 1; d <= last; d++) { const date = `${ym}-${pad(d)}`; if (stands.some(x => x.from <= date && (x.to || x.from) >= date)) n++; } return n; };
@@ -157,7 +158,7 @@ async function main() {
   const sbHtml = sb.map(x => `<a class="item" href="#/hours/stand/${x.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(x.from)}${x.to && x.to !== x.from ? ' to ' + dmy(x.to) : ''}</span><span class="s">${esc(x.note || '')}</span></span><span class="pill">${Math.round((parse(x.to || x.from) - parse(x.from)) / 864e5) + 1} day${x.to && x.to !== x.from ? 's' : ''}</span></a>`).join('');
   const otm = otMonth(HM, data.ots);
   const otl = data.ots.filter(o => o.date.startsWith(HM)).sort((a, b) => b.date.localeCompare(a.date) || b.from.localeCompare(a.from));
-  const otHtml = otl.map(o => { const r = otSplit(o.date, [o]), d = toMin(o.to) - toMin(o.from), sat = dow(o.date) === 6; return `<a class="item" href="#/hours/ot/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(o.date)}, ${o.from} to ${o.to}</span><span class="s">${esc(o.note || '')}</span></span><span class="pill">${hm(d)}${sat ? '' : dow(o.date) === 0 ? ' x2' : ' x1.5'}</span></a>`; }).join('');
+  const otHtml = otl.map(o => { const r = otSplit(o.date, [o]), d = otEnd(o, toMin(o.from)) - toMin(o.from), sat = dow(o.date) === 6; return `<a class="item" href="#/hours/ot/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${dmy(o.date)}, ${o.from} to ${o.to}</span><span class="s">${esc(o.note || '')}</span></span><span class="pill">${hm(d)}${sat ? '' : dow(o.date) === 0 ? ' x2' : ' x1.5'}</span></a>`; }).join('');
   const bal = t.bal;
   return { html: `<h1>Work hours</h1>${todayCard}${otherDay}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
@@ -292,13 +293,13 @@ async function overtime(id, pre) {
       <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
   bind(root) {
     const $ = s => root.querySelector(s); maskTimes(root);
-    const prev = () => { const a = toMin(fixTime($('#of').value)), b = toMin(fixTime($('#ot').value)), d = $('#od').value; $('#op').textContent = a != null && b != null && b > a && d ? (() => { const others = data.ots.filter(o => o.date === d && (!ex || o.id !== ex.id)), r = otSplit(d, [...others, { from: fixTime($('#of').value), to: fixTime($('#ot').value) }]), q = otSplit(d, others); const x = r.x15 - q.x15, y = r.x2 - q.x2; return `This entry: ${x ? hm(x) + ' at x1.5' : ''}${x && y ? ' and ' : ''}${y ? hm(y) + ' at x2' : ''}.`; })() : ''; };
+    const prev = () => { const a = toMin(fixTime($('#of').value)), b = toMin(fixTime($('#ot').value)), d = $('#od').value; $('#op').textContent = a != null && b != null && (b === 0 && a > 0 ? 1440 : b) > a && d ? (() => { const others = data.ots.filter(o => o.date === d && (!ex || o.id !== ex.id)), r = otSplit(d, [...others, { from: fixTime($('#of').value), to: fixTime($('#ot').value) }]), q = otSplit(d, others); const x = r.x15 - q.x15, y = r.x2 - q.x2; return `This entry: ${x ? hm(x) + ' at x1.5' : ''}${x && y ? ' and ' : ''}${y ? hm(y) + ' at x2' : ''}.`; })() : ''; };
     ['#of', '#ot', '#od'].forEach(s => { $(s).addEventListener('input', () => setTimeout(prev, 0)); $(s).addEventListener('change', prev); }); prev();
     $('#sv').addEventListener('click', async () => {
       const date = $('#od').value, from = fixTime($('#of').value), to = fixTime($('#ot').value);
       if (!date) { H.toast('Choose the date'); return; }
       if (toMin(from) == null || toMin(to) == null) { H.toast('Enter the start and end time'); return; }
-      if (toMin(to) <= toMin(from)) { H.toast('The end must be after the start'); return; }
+      if (otEnd({ to }, toMin(from)) <= toMin(from)) { H.toast('The end must be after the start. For midnight use 00:00.'); return; }
       const o = { mod: 'overtime', date, from, to, note: $('#on').value.trim(), updated: Date.now() };
       if (ex) await H.db.put('records', { ...ex, ...o }); else await H.db.add('records', { ...o, created: Date.now() });
       HM = date.slice(0, 7); H.toast('Saved'); location.hash = '#/hours';
@@ -369,7 +370,7 @@ export function parseSheets(sheets) {
         if (r.every(x => x === '' || x == null)) continue;
         const date = parseDate(r[cDate]), a = parseClock(r[cIn]), b = parseClock(r[cOut]);
         if (!date) { errs.push(`${sh.name} row ${r.n}: the date is not clear`); continue; }
-        if (a == null || b == null || b <= a) { errs.push(`${sh.name} row ${r.n}: the start and end times are not clear`); continue; }
+        if (a == null || b == null || (b === 0 && a > 0 ? 1440 : b) <= a) { errs.push(`${sh.name} row ${r.n}: the start and end times are not clear`); continue; }
         ots.push({ date, from: hhmm(a), to: hhmm(b), note: oN >= 0 ? String(r[oN] ?? '').trim() : '' });
       }
       continue;

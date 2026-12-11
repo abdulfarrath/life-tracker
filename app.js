@@ -9,7 +9,7 @@ import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
 import * as md from './medical.js';
-const BUILD = 65;  // matches VERSION in sw.js
+const BUILD = 66;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
