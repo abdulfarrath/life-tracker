@@ -154,3 +154,4 @@ textarea{width:100%;min-height:84px;border:1px solid var(--field);border-radius:
 .ntbl th{background:rgba(255,255,255,.07);font-weight:600}
 .ntbl.ned td{padding:0}.ntbl.ned input{border:0;border-radius:0;background:transparent;min-width:90px;width:100%;padding:9px 10px;margin:0}.ntbl.ned input.nth{font-weight:600;background:rgba(255,255,255,.07)}
 .btn.sm{width:auto;padding:0 12px;min-height:36px;font-size:13px}
+.ntbl.ned textarea{border:0;border-radius:0;background:transparent;min-width:90px;width:100%;padding:9px 10px;margin:0;resize:none;overflow:hidden;min-height:0;display:block;font:inherit}.ntbl.ned textarea.nth{font-weight:600;background:rgba(255,255,255,.07)}
