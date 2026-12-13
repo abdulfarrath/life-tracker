@@ -9,7 +9,8 @@ import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
 import * as md from './medical.js';
-const BUILD = 70;  // matches VERSION in sw.js
+import { tabsBar, bindPanes } from './ui.js';
+const BUILD = 72;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -431,12 +432,16 @@ async function Hub(name) {
   const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars' }[name] || name;
   return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
 }
+let GT = 'coll';
 async function Games() {
   const cnt = await rec.counts();
-  const it = (href, t, s, n, e) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
+  const it = (href, t, s, n) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
-    <div class="list">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables, '\u{1F0CF}')}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games, '\u{1F3AE}')}</div>
-    <div class="col" style="gap:8px"><h2>Minecraft</h2><div class="list">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}${it('#/mc/dyes', 'Dyes', 'How to make every colour', 0)}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item', 0)}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it', 0)}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect', 0)}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore', 0)}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds', 0)}${it('#/m/mctrades', 'Villager trades', 'What each villager wants and gives', cnt.mctrades)}${it('#/m/mcworlds', 'World pictures', 'The picture and seed for each world', cnt.mcworlds)}${it('#/mc/tips', 'World tips', 'Co-ordinates, chunks and the world picture', 0)}</div></div>` };
+    ${tabsBar([['coll', 'Collection'], ['mine', 'Minecraft'], ['guides', 'Guides']], GT)}
+    <div class="list" data-p="coll">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables)}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games)}</div>
+    <div class="list" data-p="mine">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/m/mctrades', 'Villager trades', 'What each villager wants and gives', cnt.mctrades)}${it('#/m/mcworlds', 'World pictures', 'The picture and seed for each world', cnt.mcworlds)}</div>
+    <div class="list" data-p="guides">${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}${it('#/mc/dyes', 'Dyes', 'How to make every colour')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}${it('#/mc/tips', 'World tips', 'Co-ordinates, chunks and the world picture')}</div>`,
+  bind(root) { bindPanes(root, GT, k => { GT = k; }); } };
 }
 
 /* ---------- Import ---------- */

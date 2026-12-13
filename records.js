@@ -22,6 +22,42 @@ const span = (a, b) => { const d = Math.round((new Date(b) - new Date(a)) / 864e
 const fmt = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };  // dd/MM/yyyy
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 
+/* breaker icons: [stroke paths, tone] */
+const BI = {
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
+  plug: 'M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v5',
+  flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  snow: 'M12 2v20M4.5 7l15 10M19.5 7l-15 10',
+  gate: 'M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12v.01',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z',
+  rcd: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zM12.5 8l-2.5 4h4l-2.5 4',
+  power: 'M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z',
+  washer: 'M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 9a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM8 6h.01',
+  net: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+  tv: 'M3 6h18v11H3zM8 21h8M12 17v4',
+  sw: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7h4v5h-4zM10 16h4',
+};
+const bIcon = r => {
+  const t = `${r.purpose || ''} ${r.area || ''}`.toLowerCase(), ty = (r.type || '').toLowerCase();
+  let k = 'sw', tone = '';
+  if (/main switch/.test(ty)) { k = 'power'; tone = 'red'; }
+  else if (/earth|leak|rcd|elcb/.test(ty + ' ' + t)) { k = 'rcd'; tone = 'red'; }
+  else if (/surge/.test(ty + ' ' + t)) { k = 'bolt'; tone = 'red'; }
+  else if (/geyser|hot water|water heat|heat pump/.test(t)) { k = 'flame'; tone = 'amber'; }
+  else if (/stove|oven|hob|cooker|braai|heater|fire/.test(t)) { k = 'flame'; tone = 'amber'; }
+  else if (/air ?con|a\/c|\bac\b|fridge|freezer|cool/.test(t)) { k = 'snow'; tone = 'blue'; }
+  else if (/pool|pump|borehole|irrigat|sprinkl|water|tap/.test(t)) { k = 'drop'; tone = 'blue'; }
+  else if (/light|lamp|downlight|spot|bulb|flood|outside light|garden light/.test(t)) { k = 'bulb'; tone = 'amber'; }
+  else if (/plug|socket|outlet|wall/.test(t)) k = 'plug';
+  else if (/gate|garage|door|motor|fence|intercom/.test(t)) k = 'gate';
+  else if (/alarm|security|cctv|camera|beam|siren/.test(t)) k = 'shield';
+  else if (/wash|dryer|dish|tumble|laundry/.test(t)) k = 'washer';
+  else if (/wifi|router|network|fibre|server|dstv|modem/.test(t)) k = 'net';
+  else if (/\btv\b|television|lounge tv|entertainment/.test(t)) k = 'tv';
+  return { icon: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${BI[k]}"/></svg>`, tone };
+};
 export const MODS = {
   appliances: {
     title: 'Appliances', one: 'appliance', blurb: 'Warranty, model and serial numbers',
@@ -81,7 +117,8 @@ export const MODS = {
     ],
     group: r => r.board || 'Main DB',
     sort: (a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }),
-    row: r => ({ t: `${r.number}. ${r.purpose}`, s: [r.amps !== '' && r.amps != null ? r.amps + ' A' : '', r.type, r.area].filter(Boolean).join(', ') }),
+    ginfo: rows => `${rows.length} ${rows.length === 1 ? 'breaker' : 'breakers'}`,
+    row: r => ({ ...bIcon(r), t: r.purpose, s: [`Breaker ${r.number}`, r.type && r.type !== 'Breaker' ? r.type : '', r.area].filter(Boolean).join(' \u00B7 '), pill: r.amps !== '' && r.amps != null ? { cls: '', label: r.amps + ' A' } : null }),
   },
   windows: {
     title: 'Windows', one: 'window', blurb: 'Sizes, blinds and curtains',
@@ -499,7 +536,8 @@ async function list(key, M) {
     const rowHtml = r => {
       const x = M.row(r, recs, ctx);
       const ph = (M.fields.find(f => f.k === 'photo') && +r.photo) ? `<span class="lth" data-rid="${+r.photo}"></span>` : '';
-      const main = `${ph}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
+      const ic = x.icon ? `<span class="ico ${x.tone || ''}">${x.icon}</span>` : '';
+      const main = `${ic}${ph}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
       const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
       if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
       if (x.renew) return `<div class="item" style="align-items:center"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><span class="col" style="gap:6px;align-items:flex-end;flex:none">${tail}<button type="button" class="btn ghost" data-renew="${r.id}" style="min-height:36px;padding:0 12px;width:auto">Renewed</button></span></div>`;

@@ -1,5 +1,6 @@
 // Medical: medical aid claims, medical savings and the yearly wellness day.
 import { readFile, parseDate, parseAmount, headerIndex } from './importer.js';
+import { tabsBar, bindPanes } from './ui.js';
 let H;
 export const init = h => { H = h; };
 const pad = n => String(n).padStart(2, '0');
@@ -54,7 +55,8 @@ async function claims() {
   const years = [...new Set(l.map(c => c.date.slice(0, 4)))].sort().reverse();
   if (CY !== 'all' && !years.includes(CY)) CY = 'all';
   return { html: `<div class="head"><div class="col"><span class="sub">${l.length} saved</span><h1>Medical aid claims</h1></div><a class="fab" href="#/medical/claim/new" aria-label="Add claim">${H.svg(H.ICON.plus, 22, 2)}</a></div>
-    ${back('#/medical', 'Medical')}
+    ${back('#/more', 'More')}
+    ${MT('claims')}
     <div class="row" style="gap:10px"><label class="f" style="flex:1;min-width:0">Year<select id="cy"><option value="all">All years</option>${years.map(y => `<option${y === CY ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       <label class="f" style="flex:1;min-width:0">Show<select id="co"><option value="all"${CO === 'all' ? ' selected' : ''}>Everything</option><option value="otc"${CO === 'otc' ? ' selected' : ''}>OTC only</option><option value="no"${CO === 'no' ? ' selected' : ''}>Not OTC</option></select></label></div>
     ${l.length > 5 ? `<input type="search" id="cq" placeholder="Search practice" value="${H.esc(CQ)}" autocomplete="off">` : ''}
@@ -118,7 +120,8 @@ async function savings() {
   const have = l.some(r => r.kind === 'Deposit' && r.date.startsWith(ym));
   const sum = (k, y) => r2(l.filter(r => r.kind === k && (!y || r.date.startsWith(y))).reduce((n, r) => n + (+r.amount || 0), 0));
   return { html: `<div class="head"><div class="col"><span class="sub">${l.length} entries</span><h1>Medical savings</h1></div><a class="fab" href="#/medical/saving/new" aria-label="Add entry">${H.svg(H.ICON.plus, 22, 2)}</a></div>
-    ${back('#/medical', 'Medical')}
+    ${back('#/more', 'More')}
+    ${MT('savings')}
     <div class="card"><span class="sub">Balance</span><span class="big" style="color:var(--${balance(l) < 0 ? 'red' : 'green-text'})">${R(balance(l))}</span>
       <div class="kv"><span>Saved in ${yr}</span><b>${R(sum('Deposit', yr) + sum('Opening balance', yr))}</b></div><div class="kv"><span>Spent in ${yr}</span><b>${R(sum('Expense', yr))}</b></div><div class="kv"><span>Spent in total</span><b>${R(sum('Expense'))}</b></div></div>
     <div class="card"><h2>Monthly saving</h2><label class="f">Amount saved each month<input type="text" inputmode="decimal" id="ma" value="${monthly}"></label>
@@ -160,7 +163,8 @@ async function savingForm(id) {
 /* ---------- wellness day ---------- */
 const MEAS = [['weight', 'Weight (kg)'], ['height', 'Height (cm)'], ['bmi', 'BMI'], ['sugar', 'Sugar (mmol/L)'], ['bp', 'Blood pressure'], ['pulse', 'Pulse (bpm)'], ['chol', 'Cholesterol (mmol/L)']];
 const flagged = w => Object.values(w.yes || {}).reduce((n, a) => n + a.filter(q => q !== 'Referred').length, 0);
-let WG = 'weight';
+let WG = 'weight', WTAB = 'graph';
+const MT = a => tabsBar([['claims', 'Claims', '#/medical/claims'], ['savings', 'Savings', '#/medical/savings'], ['wellness', 'Wellness', '#/medical/wellness']], a);
 const GRAPHS = [['weight', 'Weight (kg)'], ['bmi', 'BMI'], ['sugar', 'Sugar (mmol/L)'], ['chol', 'Cholesterol (mmol/L)'], ['pulse', 'Pulse (bpm)'], ['bp', 'Blood pressure']];
 /* simple line chart: age along the bottom, the chosen result up the side */
 function lineChart(l, k) {
@@ -198,13 +202,16 @@ async function wellness() {
   const l = (await load('wellness')).sort((a, b) => a.age - b.age || (a.date || '').localeCompare(b.date || ''));
   const val = (w, k) => (k === 'bmi' ? (w.bmi || bmiOf(w.weight, w.height)) : w[k]) || '';
   return { html: `<div class="head"><div class="col"><span class="sub">${l.length} saved</span><h1>Wellness day</h1></div><a class="fab" href="#/medical/well/new" aria-label="Add wellness day">${H.svg(H.ICON.plus, 22, 2)}</a></div>
-    ${back('#/medical', 'Medical')}
-    ${l.length ? `<div class="card"><h2>Graph</h2><label class="f">Show<select id="wg">${GRAPHS.map(([k, n]) => `<option value="${k}"${k === WG ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div id="wgc" class="col" style="gap:8px"></div></div>
-    <div class="card"><h2>Over the years</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap"><tr><th style="text-align:left;padding:6px 10px 6px 0">Age</th>${l.map(w => `<th style="padding:6px 8px"><a href="#/medical/well/${w.id}" style="color:var(--accent,inherit)">${w.age}</a></th>`).join('')}</tr>
+    ${back('#/more', 'More')}
+    ${MT('wellness')}
+    ${l.length ? tabsBar([['graph', 'Graph'], ['table', 'Table'], ['years', 'Years']], WTAB) : ''}
+    ${l.length ? `<div class="card" data-p="graph"><h2>Graph</h2><label class="f">Show<select id="wg">${GRAPHS.map(([k, n]) => `<option value="${k}"${k === WG ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div id="wgc" class="col" style="gap:8px"></div></div>
+    <div class="card" data-p="table"><h2>Over the years</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:14px;white-space:nowrap"><tr><th style="text-align:left;padding:6px 10px 6px 0">Age</th>${l.map(w => `<th style="padding:6px 8px"><a href="#/medical/well/${w.id}" style="color:var(--accent,inherit)">${w.age}</a></th>`).join('')}</tr>
       ${[...MEAS, ['hiv', 'HIV']].map(([k, n]) => `<tr><td style="padding:6px 10px 6px 0;opacity:.8">${n}</td>${l.map(w => `<td style="padding:6px 8px;text-align:center;${LCOL[level(k, w)]}">${H.esc(txt(k === 'hiv' ? w.hiv : val(w, k)) || '-')}</td>`).join('')}</tr>`).join('')}</table></div><span class="note"><b style="color:#F2C94C">Yellow</b> is a warning and <b style="color:var(--red)">red</b> is bad, using general adult guide values: BMI 25 and up or under 18.5 (red from 30), blood pressure 120/80 and up (red from 140/90), sugar 5.6 and up (red from 7, taken as fasting), cholesterol 5.0 and up (red from 6.2), resting pulse over 100 or under 60 (red over 110 or under 50). This is a guide, not medical advice. Your doctor's targets come first.</span></div>` : ''}
-    <div class="col" style="gap:8px"><h2>Each year</h2>${l.length ? `<div class="list">${[...l].reverse().map(w => `<a class="item" href="#/medical/well/${w.id}"><span class="col" style="flex:1;min-width:0"><span class="t">Age ${w.age}${w.date ? ', ' + dmy(w.date) : ''}</span><span class="s">${H.esc([w.weight && w.weight + ' kg', w.bp && 'BP ' + w.bp, w.sugar && 'sugar ' + w.sugar, w.chol && 'cholesterol ' + w.chol].filter(Boolean).join(', '))}</span></span>${flagged(w) ? `<span class="pill amber">${flagged(w)} flagged</span>` : ''}</a>`).join('')}</div>` : '<div class="list"><div class="empty">Nothing saved yet. Tap + after your next wellness day, or import your Excel.</div></div>'}</div>
-    <a class="item" href="#/medical/import/wellness"><span class="col" style="flex:1"><span class="t">Import wellness results</span><span class="s">Use your Wellness Excel as it is</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
+    <div class="col" data-p="years" style="gap:8px"><h2>Each year</h2>${l.length ? `<div class="list">${[...l].reverse().map(w => `<a class="item" href="#/medical/well/${w.id}"><span class="col" style="flex:1;min-width:0"><span class="t">Age ${w.age}${w.date ? ', ' + dmy(w.date) : ''}</span><span class="s">${H.esc([w.weight && w.weight + ' kg', w.bp && 'BP ' + w.bp, w.sugar && 'sugar ' + w.sugar, w.chol && 'cholesterol ' + w.chol].filter(Boolean).join(', '))}</span></span>${flagged(w) ? `<span class="pill amber">${flagged(w)} flagged</span>` : ''}</a>`).join('')}</div>` : '<div class="list"><div class="empty">Nothing saved yet. Tap + after your next wellness day, or import your Excel.</div></div>'}</div>
+    <a class="item" data-p="years" href="#/medical/import/wellness"><span class="col" style="flex:1"><span class="t">Import wellness results</span><span class="s">Use your Wellness Excel as it is</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`,
   bind(root) {
+    bindPanes(root, l.length ? WTAB : 'years', k => { WTAB = k; });
     const sel = root.querySelector('#wg'), box = root.querySelector('#wgc'); if (!sel) return;
     const draw = () => { box.innerHTML = lineChart(l, WG); };
     sel.addEventListener('change', () => { WG = sel.value; draw(); }); draw();

@@ -128,6 +128,10 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 - **Overview:** an At a glance block (hours this month, leave balance, medical savings, claims approved this year). The backup card turns amber after 7 days.
 - **Leave:** balance first, then leave taken, then folds for Month by month and Credit and set up. **Medical:** balance tiles at the top.
 
+- **DB board:** each breaker has an icon picked from what it is for (lights, plugs, geyser, stove, aircon, pool pump, gate, alarm, earth leakage, main switch and more), tinted amber, blue or red, with the amp rating on the right and a breaker count for each board.
+
+- **Tabs (round 47):** the same tab bar is used on Games (Collection, Minecraft, Guides), Leave (Taken, Months, Credit), Wellness day (Graph, Table, Years) and across the Medical screens (Claims, Savings, Wellness). The tab you last used is remembered while the app is open.
+
 ## Medical (More > Medical)
 - **Medical aid claims:** date, practice, amount claimed, rejected, discount, approved (worked out as amount minus rejected and discount, or type over it) and OTC. Filter by year and OTC. The summary shows the approved, claimed, rejected and discount totals. Import your Excel list from the Claims screen (columns Date, Practice, Amount, Rejected, Discount, Approved, OTC, Notes), or More > Import > Medical aid claims.
 - **Medical savings:** kept out of Expenses so it does not touch the budget. The balance is the opening balance plus the monthly savings minus what you spent from it. Tap "Add R600 for this month" once a month (the amount can be changed), and add expenses with +, for example Dentist. Import history with the template.
@@ -148,8 +152,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v70`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v70`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v72`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v72`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
