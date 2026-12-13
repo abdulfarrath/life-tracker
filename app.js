@@ -9,8 +9,9 @@ import * as kt from './kitchen.js';
 import * as nt from './notes.js';
 import * as hr from './hours.js';
 import * as md from './medical.js';
+import * as sh from './shop.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 72;  // matches VERSION in sw.js
+const BUILD = 73;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -132,7 +133,7 @@ async function Home() {
   const top = sumBy(month, 'category')[0];
   const last = await db.getSetting('lastBackup', null);
   const stale = !last || Date.now() - last > 7 * 864e5;
-  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts(), hc = await hr.homeCard(), hs = await hr.homeStats(), ms = await md.homeStats();
+  const att = await rec.attention(), cnt = await rec.counts(), gcount = await gr.counts(), hc = await hr.homeCard(), hs = await hr.homeStats(), ms = await md.homeStats(), shopN = await sh.count();
   const tile = (href, t, n) => `<a class="tile" href="${href}"><span class="t">${t}</span><span class="s">${n ? n + ' saved' : 'Nothing yet'}</span></a>`;
   return { html: `
     <div class="col"><span class="sub">${new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>Overview</h1></div>
@@ -149,6 +150,7 @@ async function Home() {
     <div class="col" style="gap:8px"><h2>At a glance</h2><div class="tiles">
       <a class="tile" href="#/hours"><span class="t">${hs.balText}</span><span class="s">Work hours this month</span></a>
       <a class="tile" href="#/hours/lv"><span class="t">${hs.setup ? hs.annual + ' days' : 'Set up'}</span><span class="s">${hs.setup ? 'Annual leave, overtime ' + hs.ot : 'Leave balance'}</span></a>
+      <a class="tile" href="#/shop"><span class="t">${shopN || 'Empty'}</span><span class="s">${shopN ? 'Items on shopping list' : 'Shopping list'}</span></a>
       <a class="tile" href="#/medical/savings"><span class="t">${ms.has ? money(ms.bal, true) : 'Set up'}</span><span class="s">Medical savings</span></a>
       <a class="tile" href="#/medical/claims"><span class="t">${money(ms.claims, true)}</span><span class="s">Claims approved this year</span></a>
       ${gcount ? tile('#/grades', 'Grades', gcount) : ''}${cnt.tanks ? tile('#/hub/aquariums', 'Aquariums', cnt.tanks) : ''}${cnt.water ? tile('#/m/water', 'Water readings', cnt.water) : ''}
@@ -366,18 +368,19 @@ async function More() {
   const on = await lock.isEnabled();
   const cnt = await rec.counts(), gcount = await gr.counts();
   const sum = ks => ks.reduce((n, k) => n + (cnt[k] || 0), 0);
-  const hubs = { aquariums: ['Aquariums', 'Tanks, water tests, maintenance and fish'] };
+  const hubs = { aquariums: ['Aquariums', 'Tanks, maintenance and fish'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
     { t: 'Cars', s: 'Your cars, services and parts', href: '#/cars', n: sum(['cars']) },
     { t: 'Food', s: 'Recipes and a kitchen guide', href: '#/food', n: sum(['recipes']) },
     { t: 'Leave', s: 'Leave balance, leave taken and credit', href: '#/hours/lv', n: await hr.leaveCount() },
+    { t: 'Shopping list', s: 'Items to buy, by store', href: '#/shop', n: await sh.count(), u: 'to buy' },
     { t: 'Medical', s: 'Claims, medical savings and wellness day', href: '#/medical', n: await md.counts() },
     ...Object.entries(hubs).map(([h, [t, s]]) => ({ t, s, href: '#/hub/' + h, n: sum(Object.entries(rec.MODS).filter(([, m]) => m.hub === h).map(([k]) => k)) })),
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
   const link = (href, t, s, right) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}</span></span>${right || svg(ICON.chev, 20, 2)}</a>`;
-  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'Windows']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
+  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Shopping list', 'Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'Windows']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
   const seen = new Set(), grouped = GROUPS.map(([g, names]) => [g, names.map(n => secs.find(x => x.t === n)).filter(Boolean)]);
   grouped.forEach(([, l]) => l.forEach(x => seen.add(x.t)));
   const rest = secs.filter(x => !seen.has(x.t)); if (rest.length) grouped.push(['Other', rest]);
@@ -1036,7 +1039,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), shop: (a, b) => sh.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['hours', 'Work', 'clock'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', hours: 'hours', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1054,9 +1057,11 @@ async function render(keepScroll) {
 
 /* ---------- start ---------- */
 (async function start() {
-  rec.init({ esc, svg, ICON, toast, MON, today, shrink,
+  const RC = { esc, svg, ICON, toast, MON, today, shrink,
     stores: async () => { const c = {}; (await expenses()).forEach(e => { c[e.store] = (c[e.store] || 0) + 1; }); const seen = new Set(Object.keys(c).map(x => x.toLowerCase())); return [...Object.keys(c).sort((p, q) => p.localeCompare(q)), ...EXTRA.filter(x => !seen.has(x.toLowerCase()))].sort((p, q) => p.localeCompare(q)); },
-    addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } });
+    addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } };
+  rec.init(RC);
+  sh.init({ esc, svg, ICON, db, toast, render, stores: RC.stores, addStore: RC.addStore });
   mc.init({ esc, svg, ICON, db });
   kt.init({ esc, svg, ICON });
   nt.init({ esc, svg, ICON, db, toast, today, shrink });

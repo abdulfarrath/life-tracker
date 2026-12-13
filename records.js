@@ -190,27 +190,6 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: (r, recs, ctx) => { const n = (ctx || []).filter(x => x.mod === 'fish' && x.tank === r.name && (x.status || 'In tank') === 'In tank' && (x.kind || 'Fish') === 'Fish').reduce((a, x) => a + (+x.qty || 1), 0); return { t: r.name, s: [r.kind, r.litres !== '' && r.litres != null ? r.litres + ' L' : '', r.place, n ? n + ' fish' : ''].filter(Boolean).join(', ') }; },
   },
-  tankwater: {
-    title: 'Water tests', one: 'water test', blurb: 'pH, ammonia, nitrite, nitrate and temperature', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
-    fields: [
-      { k: 'tank', l: 'Tank', t: 'combo', req: 1, src: 'tanks:name', ph: 'Which tank' },
-      { k: 'date', l: 'Date', t: 'date', req: 1, def: 'today' },
-      { k: 'ph', l: 'pH', t: 'number' },
-      { k: 'temp', l: 'Temperature (C)', t: 'number' },
-      { k: 'nh3', l: 'Ammonia (ppm)', t: 'number' },
-      { k: 'no2', l: 'Nitrite (ppm)', t: 'number' },
-      { k: 'no3', l: 'Nitrate (ppm)', t: 'number' },
-      { k: 'gh', l: 'GH', t: 'number' },
-      { k: 'kh', l: 'KH', t: 'number' },
-      { k: 'notes', l: 'Notes', t: 'long' },
-    ],
-    group: r => r.tank,
-    sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
-    row: r => {
-      const has = v => v !== '' && v != null, bad = (has(r.nh3) && +r.nh3 > 0) || (has(r.no2) && +r.no2 > 0);
-      return { t: fmt(r.date), s: [has(r.ph) && 'pH ' + r.ph, has(r.temp) && r.temp + ' C', has(r.nh3) && 'NH3 ' + r.nh3, has(r.no2) && 'NO2 ' + r.no2, has(r.no3) && 'NO3 ' + r.no3].filter(Boolean).join(', '), pill: bad ? { label: 'Ammonia or nitrite', cls: 'red' } : undefined };
-    },
-  },
   tankmaint: {
     title: 'Tank maintenance', one: 'job', blurb: 'Water changes, filter cleans and feeding', back: ['#/hub/aquariums', 'Aquariums'], hub: 'aquariums',
     fields: [

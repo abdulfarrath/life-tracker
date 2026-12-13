@@ -48,7 +48,6 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 
 **More > Aquariums** (opens a page with four lists)
 - **Aquarium tanks**: name, water type, litres, date set up, where it stands, filter, heater, light, decor and a photo.
-- **Water tests**: per tank, newest first: pH, temperature, ammonia, nitrite, nitrate, GH and KH. A red badge shows when ammonia or nitrite is above zero.
 - **Tank maintenance**: water changes (with the percentage), filter cleans and so on, with an optional next due date. The badge turns amber 3 days before and red when overdue.
 - **Fish and plants**: per tank, with the type (fish, plant, invertebrate, coral), how many, status (In tank, Died, Moved, Sold), date added and date died (both optional, and the list shows how long a fish lived), price, store, photo and notes. Rows show the saved photo as a small thumbnail (the same on any list that has a photo, such as games, collectables and recipes) and the count goes at the back, for example "Neon tetra x 6". Each tank heading shows the total, for example "12 fish, 3 plants in the tank", and the tank list shows the fish count. If some of a group die, open the entry, use **Did one die?**, enter how many and the date, and the dead ones are split off into their own record. The **Water and care** section holds temperature, pH, hardness, adult size and lifespan as separate boxes. **Search Google** and **Google Images** open the results in your browser. **Look up on Wikipedia** lists matching articles with a thumbnail: tap the right one to fill in the photo, description, link and any water details it can find in the article. If you found the fish on Google instead, paste the description into About and tap **Fill the water details from the text above**, or type the details in yourself.
 
@@ -83,7 +82,6 @@ Choose what you are importing, download its template, fill it in, then choose th
 | Car parts | Life-Tracker-carparts-template.xlsx |
 | Recipes | Life-Tracker-recipes-template.xlsx |
 | Aquarium tanks | Life-Tracker-tanks-template.xlsx |
-| Water tests | Life-Tracker-tankwater-template.xlsx |
 | Tank maintenance | Life-Tracker-tankmaint-template.xlsx |
 | Fish and plants | Life-Tracker-fish-template.xlsx |
 | My games | Life-Tracker-games-template.xlsx |
@@ -132,6 +130,14 @@ Clock in and out for today from Overview or the Work tab, or open any day to typ
 
 - **Tabs (round 47):** the same tab bar is used on Games (Collection, Minecraft, Guides), Leave (Taken, Months, Credit), Wellness day (Graph, Table, Years) and across the Medical screens (Claims, Savings, Wellness). The tab you last used is remembered while the app is open.
 
+## Shopping list (More > Shopping list, or the Shopping list tile on Overview)
+- Type an item and tap Add (or press Enter on the keyboard). The cursor stays in the item box so you can keep adding. The store is optional and remembered for the next item.
+- Items you have bought before are suggested as you type. "Add again" shows your most frequent items that are not on the list, one tap to add. Choosing a remembered item fills in the store it usually goes to.
+- "Add several at once" takes one item on each line.
+- The list is grouped by store. In the shop, tap a store name at the top to see only that store's items. Tap the circle to tick an item off: it moves to "Got it" (tap it again to put it back), and "Clear all" removes everything you have ticked. The pencil edits the name or store, or deletes an item.
+- Adding an item that is already on the list is ignored. Share sends the list as text, grouped by store, through the phone's share sheet.
+- Water tests were removed from Aquariums.
+
 ## Medical (More > Medical)
 - **Medical aid claims:** date, practice, amount claimed, rejected, discount, approved (worked out as amount minus rejected and discount, or type over it) and OTC. Filter by year and OTC. The summary shows the approved, claimed, rejected and discount totals. Import your Excel list from the Claims screen (columns Date, Practice, Amount, Rejected, Discount, Approved, OTC, Notes), or More > Import > Medical aid claims.
 - **Medical savings:** kept out of Expenses so it does not touch the budget. The balance is the opening balance plus the monthly savings minus what you spent from it. Tap "Add R600 for this month" once a month (the amount can be changed), and add expenses with +, for example Dentist. Import history with the template.
@@ -152,8 +158,8 @@ The fingerprint option needs the secure (https) address.
 ## Updating the app
 1. Upload the changed files to the same repository (uploading a file with the same name replaces it) and click Commit changes. When in doubt, upload everything from the new zip.
 2. Wait a minute or two. Open the app. It updates itself and reloads once.
-3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v72`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
-4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v72`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
+3. More shows the app version at the bottom, and warns if a newer version is already on the server (for example `lt-v73`). If it shows an older number, the new files have not arrived yet: check the repository's file list and the Actions tab for a green tick.
+4. When you edit any file yourself, bump `VERSION` in `sw.js` (for example `lt-v73`) so phones pick up the change. New files must also be added to the `FILES` list in `sw.js`.
 
 Never use "Clear data" for the site in Chrome: that deletes your saved data. Back up first.
 
