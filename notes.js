@@ -2,7 +2,7 @@
 // Sections fold up in the viewer, code has a Copy button, pictures open full size.
 let H;
 export const init = h => { H = h; };
-const KINDS = { h: 'Heading', text: 'Text', code: 'Code', img: 'Picture' };
+const KINDS = { h: 'Heading', text: 'Text', code: 'Code', img: 'Picture', table: 'Table' };
 const MAXL = 10;
 const norm = b => { if (b.k === 's1') return { ...b, k: 'h', lv: 1 }; if (b.k === 's2') return { ...b, k: 'h', lv: 2 }; return { ...b }; };
 const TAGS = ['Home', 'Work', 'Ideas', 'Shopping', 'Travel', 'Computer', 'Other'];
@@ -19,7 +19,7 @@ export function blocksOf(r) {
 }
 const firstImg = r => (blocksOf(r).find(b => b.k === 'img' && b.img) || {}).img;
 const snippet = r => (blocksOf(r).find(b => b.k === 'text' || b.k === 'h') || {}).t || '';
-const allText = r => [r.name, r.tag, ...blocksOf(r).map(b => b.t)].join(' ').toLowerCase();
+const allText = r => [r.name, r.tag, ...blocksOf(r).map(b => b.k === 'table' ? (b.rows || []).flat().join(' ') : b.t)].join(' ').toLowerCase();
 const back = (href, label) => `<a class="back" href="${href}">${H.svg(H.ICON.back, 18, 2)} ${label}</a>`;
 
 /* ---------- list ---------- */
@@ -56,6 +56,11 @@ async function view(id) {
   const leaf = b => {
     if (b.k === 'text') return `<p class="ntx">${H.esc(b.t)}</p>`;
     if (b.k === 'code') return `<div class="ncode"><button type="button" class="link ncp">Copy</button><pre>${H.esc(b.t)}</pre></div>`;
+    if (b.k === 'table') {
+      const rs = b.rows || []; if (!rs.length) return '';
+      const row = (r, th) => `<tr>${r.map(c => `<${th ? 'th' : 'td'}>${H.esc(c)}</${th ? 'th' : 'td'}>`).join('')}</tr>`;
+      return `<div class="ntblw"><table class="ntbl">${b.head ? `<thead>${row(rs[0], true)}</thead>` : ''}<tbody>${rs.slice(b.head ? 1 : 0).map(r => row(r, false)).join('')}</tbody></table></div>`;
+    }
     if (b.k === 'img') {
       const x = blobs[b.img]; if (!x) return '';
       const isImg = (x.blob.type || '').startsWith('image/');
@@ -114,6 +119,8 @@ async function edit(arg) {
     const grab = () => {
       head.name = box.querySelector('#nn').value; head.date = box.querySelector('#nd').value; head.tag = box.querySelector('#nt').value;
       box.querySelectorAll('[data-i]').forEach(el => { bl[+el.dataset.i].t = el.value; });
+      box.querySelectorAll('[data-c]').forEach(el => { const [i, r, c] = el.dataset.c.split(':').map(Number); bl[i].rows[r][c] = el.value; });
+      box.querySelectorAll('[data-hd]').forEach(el => { bl[+el.dataset.hd].head = el.checked; });
     };
     const prev = b => { const f = b._file || (b.img && blobs[b.img] && blobs[b.img].blob); if (!f) return ''; const t = f.type || ''; if (t.startsWith('image/')) { const u = URL.createObjectURL(f); urls.push(u); return `<img class="thumb" alt="Picture" src="${u}">`; } return `<span class="note">${H.esc(b._file ? b._file.name : (blobs[b.img] && blobs[b.img].name) || 'Saved file')}</span>`; };
     const draw = () => {
@@ -122,6 +129,7 @@ async function edit(arg) {
         let inner;
         if (b.k === 'h') inner = `<div class="row" style="gap:8px"><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Heading" autocomplete="off" style="flex:1;min-width:0"><select data-lv="${i}" style="flex:none;width:92px">${Array.from({ length: MAXL }, (_, q) => `<option value="${q + 1}" ${q + 1 === b.lv ? 'selected' : ''}>Level ${q + 1}</option>`).join('')}</select></div>`;
         else if (b.k === 'img') inner = `${prev(b)}<div class="row" style="gap:8px"><button type="button" class="btn ghost" data-pick="${i}">${(b._file || b.img) ? 'Replace' : H.svg(H.ICON.cam, 20) + ' Photo or file'}</button></div><input type="file" accept="image/*,application/pdf" data-file="${i}" hidden><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Caption (optional)" autocomplete="off">`;
+        else if (b.k === 'table') inner = `<div class="ntblw"><table class="ntbl ned">${b.rows.map((r, ri) => `<tr>${r.map((c, ci) => `<td><input type="text" data-c="${i}:${ri}:${ci}" value="${H.esc(c)}" autocomplete="off" aria-label="Row ${ri + 1} column ${ci + 1}" class="${b.head && ri === 0 ? 'nth' : ''}"></td>`).join('')}</tr>`).join('')}</table></div><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-tr="${i}">+ Row</button><button type="button" class="btn ghost sm" data-tc="${i}">+ Column</button><button type="button" class="btn ghost sm" data-xr="${i}" ${b.rows.length < 2 ? 'disabled' : ''}>- Row</button><button type="button" class="btn ghost sm" data-xc="${i}" ${b.rows[0].length < 2 ? 'disabled' : ''}>- Column</button></div><label class="row" style="gap:8px;font-size:14px"><input type="checkbox" data-hd="${i}" ${b.head ? 'checked' : ''} style="width:auto"> First row is a heading</label>`;
         else inner = `<textarea data-i="${i}" rows="${b.k === 'code' ? 4 : 3}" class="${b.k === 'code' ? 'ncodein' : ''}" placeholder="${b.k === 'code' ? 'Paste a command or prompt here' : 'Write here'}">${H.esc(b.t || '')}</textarea>`;
         return `<div class="nbk" style="margin-left:${margin}px"><div class="row between"><span class="pill ${b.k === 'code' ? 'amber' : b.k === 'img' ? 'green' : ''}">${b.k === 'h' ? 'Heading ' + b.lv : KINDS[b.k]}</span><span class="row" style="gap:2px"><button type="button" class="link" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">&#9650;</button><button type="button" class="link" data-dn="${i}" ${i === bl.length - 1 ? 'disabled' : ''} aria-label="Move down">&#9660;</button><button type="button" class="link" data-rm="${i}">Remove</button></span></div>${inner}</div>`;
       }).join('');
@@ -130,9 +138,14 @@ async function edit(arg) {
         <div class="row" style="gap:10px"><div class="col" style="gap:6px;flex:1"><label class="f" for="nd"><span>Date</span></label><input type="date" id="nd" value="${H.esc(head.date)}"></div><div class="col" style="gap:6px;flex:1"><label class="f" for="nt"><span>Tag</span></label><input type="text" id="nt" list="ntl" value="${H.esc(head.tag)}" autocomplete="off"><datalist id="ntl">${tags.map(t => `<option value="${H.esc(t)}">`).join('')}</datalist></div></div>
         <h2>Content</h2><span class="note">Add blocks in the order you want them. A heading folds up everything under it until the next heading of the same level or higher. Use Level 1 to 10 to go as deep as you need.</span>
         ${cards || '<div class="empty">Nothing yet. Add a block below.</div>'}
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" data-add="h1" style="width:auto;padding:0 14px">+ Section</button><button type="button" class="btn ghost" data-add="h2" style="width:auto;padding:0 14px">+ Sub-heading</button>${['text', 'code', 'img'].map(k => `<button type="button" class="btn ghost" data-add="${k}" style="width:auto;padding:0 14px">+ ${KINDS[k]}</button>`).join('')}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" data-add="h1" style="width:auto;padding:0 14px">+ Section</button><button type="button" class="btn ghost" data-add="h2" style="width:auto;padding:0 14px">+ Sub-heading</button>${['text', 'code', 'img', 'table'].map(k => `<button type="button" class="btn ghost" data-add="${k}" style="width:auto;padding:0 14px">+ ${KINDS[k]}</button>`).join('')}</div>
         <button class="btn" id="nsave">Save</button>${editing ? '<button class="btn danger" id="ndel">Delete note</button>' : ''}`;
-      box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { grab(); const a = b.dataset.add; if (a === 'h1') bl.push({ k: 'h', lv: 1, t: '' }); else if (a === 'h2') { const last = [...bl].reverse().find(x => x.k === 'h'); bl.push({ k: 'h', lv: last ? Math.min(MAXL, last.lv + 1) : 1, t: '' }); } else bl.push({ k: a, t: '' }); draw(); const l = box.querySelectorAll('[data-i]'); if (l.length && a !== 'img') l[l.length - 1].focus(); }));
+      box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { grab(); const a = b.dataset.add; if (a === 'h1') bl.push({ k: 'h', lv: 1, t: '' }); else if (a === 'h2') { const last = [...bl].reverse().find(x => x.k === 'h'); bl.push({ k: 'h', lv: last ? Math.min(MAXL, last.lv + 1) : 1, t: '' }); } else if (a === 'table') bl.push({ k: 'table', t: '', head: true, rows: [['', '', ''], ['', '', ''], ['', '', '']] }); else bl.push({ k: a, t: '' }); draw(); const l = box.querySelectorAll('[data-i]'); if (a === 'table') { const f = box.querySelectorAll('[data-c]'); if (f.length) f[f.length - 9 < 0 ? 0 : f.length - 9].focus(); } else if (l.length && a !== 'img') l[l.length - 1].focus(); }));
+      const tb = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { grab(); const t = bl[+b.dataset[sel.slice(6, -1)]]; fn(t); draw(); }));
+      tb('[data-tr]', t => t.rows.push(t.rows[0].map(() => '')));
+      tb('[data-tc]', t => t.rows.forEach(r => r.push('')));
+      tb('[data-xr]', t => { if (t.rows.length > 1) t.rows.pop(); });
+      tb('[data-xc]', t => { if (t.rows[0].length > 1) t.rows.forEach(r => r.pop()); });
       box.querySelectorAll('[data-lv]').forEach(s => s.addEventListener('change', () => { grab(); bl[+s.dataset.lv].lv = +s.value; draw(); }));
       box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { grab(); bl.splice(+b.dataset.rm, 1); draw(); }));
       box.querySelectorAll('[data-up]').forEach(b => b.addEventListener('click', () => { grab(); const i = +b.dataset.up; [bl[i - 1], bl[i]] = [bl[i], bl[i - 1]]; draw(); }));
@@ -148,6 +161,11 @@ async function edit(arg) {
       const out = [];
       for (const b of bl) {
         const o = { k: b.k, t: (b.t || '').replace(/\s+$/, '') }; if (b.k === 'h') o.lv = b.lv;
+        if (b.k === 'table') {
+          const rows = b.rows.map(r => r.map(c => c.trim()));
+          if (!rows.flat().some(Boolean)) continue;
+          out.push({ k: 'table', t: '', head: !!b.head, rows }); continue;
+        }
         if (b.k === 'img') {
           if (b._file) { const f = b._file, blob = f.type.startsWith('image/') ? await H.shrink(f) : f; o.img = await H.db.add('receipts', { blob, name: f.name, type: blob.type || f.type }); }
           else if (b.img) o.img = b.img; else continue;
