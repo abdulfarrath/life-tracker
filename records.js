@@ -349,6 +349,7 @@ export const MODS = {
     title: 'Cars', one: 'car', blurb: 'Your cars, registration and licence', back: ['#/cars', 'Cars'], hub: 'cars',
     fields: [
       { k: 'name', l: 'Car', t: 'text', req: 1, ph: 'e.g. Wife\'s Polo, Bakkie' },
+      { k: 'photo', l: 'Logo or photo of the car', t: 'file', accept: 'image/*' },
       { k: 'make', l: 'Make', t: 'combo', ph: 'Toyota, VW...' },
       { k: 'model', l: 'Model', t: 'text' },
       { k: 'year', l: 'Year', t: 'number', ph: '2018' },
@@ -366,7 +367,7 @@ export const MODS = {
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => {
       let pill; if (r.licence) { const d = daysBetween(H.today(), r.licence); pill = d < 0 ? { label: 'Licence expired', cls: 'red' } : d <= 30 ? { label: 'Licence in ' + d + ' day' + (d === 1 ? '' : 's'), cls: 'amber' } : { label: 'Licence ' + fmt(r.licence), cls: 'green' }; }
-      return { t: r.name, s: [[r.make, r.model, r.year].filter(Boolean).join(' '), r.reg].filter(Boolean).join(', '), pill, renew: !!(r.licence && daysBetween(H.today(), r.licence) <= 30) };
+      return { t: r.name, badge: r.name, s: [[r.make, r.model, r.year].filter(Boolean).join(' '), r.reg].filter(Boolean).join(', '), pill, renew: !!(r.licence && daysBetween(H.today(), r.licence) <= 30) };
     },
   },
   carservices: {
@@ -394,6 +395,24 @@ export const MODS = {
     row: r => {
       const n = (r.items || []).length ? r.items.filter(x => x.k === 'Part').length : (r.parts || '').split(/[\n;,]/).filter(x => x.trim()).length;
       return { t: `${fmt(r.date)}${r.type ? ': ' + r.type : ''}`, s: [r.workshop, r.odo !== '' && r.odo != null ? r.odo + ' km' : '', n ? n + ' part' + (n === 1 ? '' : 's') + ' replaced' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' };
+    },
+  },
+  carissues: {
+    title: 'Known issues', one: 'issue', blurb: 'Things wrong with a car, and when they were fixed', back: ['#/cars', 'Cars'], hub: 'cars',
+    fields: [
+      { k: 'car', l: 'Car', t: 'combo', req: 1, src: 'cars:name', ph: 'Which car' },
+      { k: 'issue', l: 'Issue', t: 'long', req: 1, ph: 'e.g. Rattle from the front left when going over bumps' },
+      { k: 'date', l: 'Noticed on', t: 'date', def: 'today' },
+      { k: 'status', l: 'Status', t: 'combo', def: 'Open', sug: ['Open', 'Repaired'] },
+      { k: 'fixed', l: 'Repaired on (optional)', t: 'date' },
+      { k: 'notes', l: 'Notes (what was done, cost)', t: 'long' },
+    ],
+    group: r => r.car,
+    filter: { label: 'Show', opts: [['all', 'All'], ['open', 'Not repaired'], ['fixed', 'Repaired']], test: (r, v) => v === 'all' || ((r.status || 'Open') === 'Repaired') === (v === 'fixed') },
+    sort: (a, b) => ((a.status === 'Repaired') - (b.status === 'Repaired')) || (b.date || '').localeCompare(a.date || '') || b.id - a.id,
+    row: r => {
+      const fx = r.status === 'Repaired', one = (r.issue || '').split('\n')[0];
+      return { t: one, s: [r.date && 'Noticed ' + fmt(r.date), fx && r.fixed && 'Repaired ' + fmt(r.fixed)].filter(Boolean).join(', '), pill: fx ? { cls: 'green', label: 'Repaired' } : { cls: 'amber', label: 'Open' }, fix: !fx };
     },
   },
   carparts: {
@@ -447,6 +466,7 @@ export const MODS = {
 
 const renewDate = lic => { let n = addMonths(lic, 12); if (n < H.today()) n = addMonths(H.today(), 12); return n; };
 
+const badge = n => { const t = String(n || '?').trim(); const L = (t[0] || '?').toUpperCase(); let h = 0; for (const c of t.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="lth bdg" style="background:hsl(${h} 35% 28%);color:hsl(${h} 70% 85%)">${H.esc(L)}</span>`; };
 function status(r) {
   const m = +r.months;
   if (!m || !r.bought) return { key: 'none', pill: { label: 'No warranty info', cls: '' } };
@@ -514,11 +534,13 @@ async function list(key, M) {
     l.sort(M.sort);
     const rowHtml = r => {
       const x = M.row(r, recs, ctx);
-      const ph = (M.fields.find(f => f.k === 'photo') && +r.photo) ? `<span class="lth" data-rid="${+r.photo}"></span>` : '';
+      const ph = (M.fields.find(f => f.k === 'photo') && +r.photo) ? `<span class="lth" data-rid="${+r.photo}"></span>` : ''
+      const bd = (!ph && x.badge) ? badge(x.badge) : '';
       const ic = x.icon ? `<span class="ico ${x.tone || ''}">${x.icon}</span>` : '';
-      const main = `${ic}${ph}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
+      const main = `${ic}${ph}${bd}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(x.t)}</span>${x.s ? `<span class="s">${esc(x.s)}</span>` : ''}</span>`;
       const tail = x.pill ? `<span class="pill ${x.pill.cls}">${esc(x.pill.label)}</span>` : x.right ? `<span class="amt">${esc(x.right)}</span>` : '';
       if (x.call) return `<div class="item"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><a class="fab" href="tel:${esc(x.call.replace(/\s/g, ''))}" aria-label="Call ${esc(r.name)}" style="width:44px;height:44px">${svg(PHONE, 20, 2)}</a></div>`;
+      if (x.fix) return `<div class="item" style="align-items:center"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><span class="col" style="gap:6px;align-items:flex-end;flex:none">${tail}<button type="button" class="btn ghost" data-fix="${r.id}" style="min-height:36px;padding:0 12px;width:auto">Repaired</button></span></div>`;
       if (x.renew) return `<div class="item" style="align-items:center"><a href="#/m/${key}/${r.id}" class="row" style="flex:1;min-width:0;text-decoration:none;color:inherit">${main}</a><span class="col" style="gap:6px;align-items:flex-end;flex:none">${tail}<button type="button" class="btn ghost" data-renew="${r.id}" style="min-height:36px;padding:0 12px;width:auto">Renewed</button></span></div>`;
       return `<a class="item" href="#/m/${key}/${r.id}">${main}${tail}</a>`;
     };
@@ -538,6 +560,12 @@ async function list(key, M) {
     if (key === 'water' && recs.length) drawWs(root, recs);
     const q = $('#q', root); if (q) q.addEventListener('input', () => { Q[key] = q.value; draw(root); });
     $('#rl', root).addEventListener('click', async e => {
+      const fb = e.target.closest('[data-fix]');
+      if (fb) {
+        const r = recs.find(x => x.id === +fb.dataset.fix); if (!r) return;
+        r.status = 'Repaired'; if (!r.fixed) r.fixed = H.today(); r.updated = Date.now(); await db.put('records', r);
+        H.toast('Marked as repaired today. Open it to change the date.'); draw(root); return;
+      }
       const b = e.target.closest('[data-renew]'); if (!b) return;
       const r = recs.find(x => x.id === +b.dataset.renew); if (!r || !r.licence) return;
       const n = renewDate(r.licence);

@@ -5,6 +5,7 @@ export const init = h => { H = h; };
 const KINDS = { h: 'Heading', text: 'Text', code: 'Code', img: 'Picture', table: 'Table' };
 const MAXL = 10;
 const norm = b => { if (b.k === 's1') return { ...b, k: 'h', lv: 1 }; if (b.k === 's2') return { ...b, k: 'h', lv: 2 }; return { ...b }; };
+const badge = n => { const t = String(n || '?').trim(); const L = (t[0] || '?').toUpperCase(); let h = 0; for (const c of t.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="lth bdg" style="background:hsl(${h} 35% 28%);color:hsl(${h} 70% 85%)">${H.esc(L)}</span>`; };
 const TAGS = ['Home', 'Work', 'Ideas', 'Shopping', 'Travel', 'Computer', 'Other'];
 
 const mine = async () => (await H.db.getAll('records')).filter(r => r.mod === 'notes');
@@ -36,7 +37,7 @@ async function list() {
       const l = ql ? all.filter(r => allText(r).includes(ql)) : all;
       root.querySelector('#nl').innerHTML = l.length ? l.map(r => {
         const im = firstImg(r), s = [stamp(r.date), r.tag, snippet(r).split('\n')[0].slice(0, 50)].filter(Boolean).join(', ');
-        return `<a class="item" href="#/m/notes/${r.id}">${im ? `<span class="lth" data-rid="${im}"></span>` : ''}<span class="col" style="flex:1;min-width:0"><span class="t">${H.esc(r.name)}</span><span class="s">${H.esc(s)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`;
+        return `<a class="item" href="#/m/notes/${r.id}">${im ? `<span class="lth" data-rid="${im}"></span>` : badge(r.name)}<span class="col" style="flex:1;min-width:0"><span class="t">${H.esc(r.name)}</span><span class="s">${H.esc(s)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`;
       }).join('') : `<div class="empty">${all.length ? 'Nothing matches.' : 'No notes yet. Tap + to add one.'}</div>`;
       root.querySelectorAll('.lth[data-rid]').forEach(async el => { try { const b = await H.db.get('receipts', +el.dataset.rid); const bl = b && b.blob; if (bl && (bl.type || '').startsWith('image/')) { const u = URL.createObjectURL(bl); urls.push(u); el.style.backgroundImage = `url(${u})`; el.classList.add('on'); } } catch (e) {} });
     };
