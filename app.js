@@ -11,7 +11,7 @@ import * as hr from './hours.js';
 import * as md from './medical.js';
 import * as sh from './shop.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 78;  // matches VERSION in sw.js
+const BUILD = 79;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -368,7 +368,7 @@ async function More() {
   const on = await lock.isEnabled();
   const cnt = await rec.counts(), gcount = await gr.counts();
   const sum = ks => ks.reduce((n, k) => n + (cnt[k] || 0), 0);
-  const hubs = { aquariums: ['Aquariums', 'Tanks, maintenance and fish'] };
+  const hubs = { aquariums: ['Aquariums', 'Tanks, maintenance and fish'], house: ['House', 'Rooms, paint, windows and blinds'] };
   const secs = [
     { t: 'Grades', s: 'Terms, subjects and marks', href: '#/grades', n: gcount, u: gcount === 1 ? 'child' : 'children' },
     { t: 'Cars', s: 'Your cars, services and parts', href: '#/cars', n: sum(['cars']) },
@@ -380,7 +380,7 @@ async function More() {
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
   const link = (href, t, s, right) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}</span></span>${right || svg(ICON.chev, 20, 2)}</a>`;
-  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Shopping list', 'Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'Windows']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
+  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Shopping list', 'Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'House']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
   const seen = new Set(), grouped = GROUPS.map(([g, names]) => [g, names.map(n => secs.find(x => x.t === n)).filter(Boolean)]);
   grouped.forEach(([, l]) => l.forEach(x => seen.add(x.t)));
   const rest = secs.filter(x => !seen.has(x.t)); if (rest.length) grouped.push(['Other', rest]);
@@ -430,10 +430,31 @@ async function Food() {
   return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>Food</h1><div class="list">${item('recipes', 'Recipes', 'Ingredients and method')}</div>
     <div class="col" style="gap:8px"><h2>Kitchen guide</h2><div class="list">${[['conv', 'Measures', 'Cups, spoons, ml and weights, with a converter'], ['oven', 'Oven temperatures', 'Celsius, gas mark and Fahrenheit'], ['cups', 'Cups to grams', 'Flour, sugar, butter and more'], ['subs', 'Substitutions', 'Buttermilk, self-raising flour, eggs'], ['temps', 'Safe cooking temperatures', 'Meat, fish and leftovers']].map(k => `<a class="item" href="#/kitchen/${k[0]}"><span class="col" style="flex:1;min-width:0"><span class="t">${k[1]}</span><span class="s">${k[2]}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div></div>` };
 }
+
+/* ---------- Rooms overview: paint and windows grouped per room ---------- */
+async function Rooms() {
+  const recs = await db.getAll('records');
+  const P = recs.filter(r => r.mod === 'paint'), W = recs.filter(r => r.mod === 'windows');
+  const names = [...new Set([...P.map(r => r.area), ...W.map(r => r.room)].filter(Boolean))].sort((p, q) => (p === 'Outside' ? -1 : q === 'Outside' ? 1 : p.localeCompare(q)));
+  const cmp = (p, q) => String(p).localeCompare(String(q));
+  const card = n => {
+    const ps = P.filter(r => r.area === n).sort((p, q) => cmp(p.surface, q.surface) || cmp(p.where, q.where));
+    const ws = W.filter(r => r.room === n).sort((p, q) => cmp(p.window, q.window));
+    const line = (href, t, s) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span>${svg(ICON.chev, 20, 2)}</a>`;
+    const dim = r => (r.ww !== '' && r.ww != null && r.wh !== '' && r.wh != null) ? `${r.ww} x ${r.wh} mm` : '';
+    return `<details class="nsec" open><summary>${esc(n)} <span class="s">(${ps.length} paint, ${ws.length} window${ws.length === 1 ? '' : 's'})</span></summary><div class="nin col" style="gap:10px">
+      ${ps.length ? `<span class="sub">Paint</span><div class="list">${ps.map(r => line('#/m/paint/' + r.id, r.surface + (r.where ? ' (' + r.where + ')' : ''), [r.colour, [r.brand, r.code].filter(Boolean).join(' '), r.finish].filter(Boolean).join(', '))).join('')}</div>` : ''}
+      ${ws.length ? `<span class="sub">Windows</span><div class="list">${ws.map(r => line('#/m/windows/' + r.id, r.window || 'Window', [dim(r), r.blind && 'Blind: ' + r.blind + (r.bnote ? ' (' + r.bnote + ')' : ''), r.ctype && 'Curtains: ' + r.ctype].filter(Boolean).join(', '))).join('')}</div>` : ''}
+    </div></details>`;
+  };
+  return { html: `<a class="back" href="#/hub/house">${svg(ICON.back, 18, 2)} House</a><h1>Rooms</h1>
+    <div class="row" style="gap:8px"><a class="btn ghost" href="#/m/paint/new" style="flex:1">+ Paint</a><a class="btn ghost" href="#/m/windows/new" style="flex:1">+ Window</a></div>
+    <div class="col" style="gap:10px">${names.length ? names.map(card).join('') : '<div class="empty">Nothing yet. Add paint or a window and each room will show up here.</div>'}</div>` };
+}
 async function Hub(name) {
   const cnt = await rec.counts();
-  const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars' }[name] || name;
-  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
+  const ms = Object.entries(rec.MODS).filter(([, m]) => m.hub === name), title = { aquariums: 'Aquariums', cars: 'Cars', house: 'House' }[name] || name;
+  return { html: `<a class="back" href="#/more">${svg(ICON.back, 18, 2)} More</a><h1>${title}</h1><div class="list">${name === 'house' ? `<a class="item" href="#/rooms"><span class="col"><span class="t">Rooms overview</span><span class="s">Paint, windows, blinds and curtains for each room</span></span>${svg(ICON.chev, 20, 2)}</a>` : ''}${ms.map(([k, m]) => `<a class="item" href="#/m/${k}"><span class="col"><span class="t">${esc(m.title)}</span><span class="s">${esc(m.blurb)}${cnt[k] ? ', ' + cnt[k] + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`).join('')}</div>` };
 }
 let GT = 'coll';
 async function Games() {
@@ -1039,7 +1060,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), shop: (a, b) => sh.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, rooms: Rooms, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), shop: (a, b) => sh.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['hours', 'Work', 'clock'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', hours: 'hours', games: 'games', mc: 'games' };
 async function render(keepScroll) {
