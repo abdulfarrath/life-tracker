@@ -409,10 +409,10 @@ export const MODS = {
     ],
     group: r => r.car,
     filter: { label: 'Show', opts: [['all', 'All'], ['open', 'Not repaired'], ['fixed', 'Repaired']], test: (r, v) => v === 'all' || ((r.status || 'Open') === 'Repaired') === (v === 'fixed') },
-    sort: (a, b) => ((a.status === 'Repaired') - (b.status === 'Repaired')) || (b.date || '').localeCompare(a.date || '') || b.id - a.id,
+    sort: (a, b) => (a.issue || '').localeCompare(b.issue || '', undefined, { sensitivity: 'base' }) || b.id - a.id,
     row: r => {
       const fx = r.status === 'Repaired', one = (r.issue || '').split('\n')[0];
-      return { t: one, s: [r.date && 'Noticed ' + fmt(r.date), fx && r.fixed && 'Repaired ' + fmt(r.fixed)].filter(Boolean).join(', '), pill: fx ? { cls: 'green', label: 'Repaired' } : { cls: 'amber', label: 'Open' }, fix: !fx };
+      return { t: one, s: fx ? (r.fixed ? 'Repaired ' + fmt(r.fixed) : '') : (r.date ? 'Noticed ' + fmt(r.date) : ''), pill: fx ? { cls: 'green', label: 'Repaired' } : { cls: 'amber', label: 'Open' } };
     },
   },
   carparts: {
@@ -674,6 +674,7 @@ async function form(key, M, arg) {
     box.innerHTML = `
       <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
       ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + fishExtra(f)).join('')}
+      ${key === 'carissues' && (v.status || 'Open') !== 'Repaired' ? '<button type="button" class="btn ghost" id="fixit">Mark as repaired today</button>' : ''}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
       <button type="button" class="btn big" id="save">${editing ? 'Save changes' : 'Save'}</button>
@@ -758,6 +759,7 @@ async function form(key, M, arg) {
       else { const c = { ...editing, qty: n, status: 'Died', died: d }; delete c.id; delete c.photo; await db.add('records', c); editing.qty = q - n; await db.put('records', editing); }
       toast(n >= q ? 'Recorded' : n + ' died, ' + (q - n) + ' still in the tank'); location.hash = '#/m/fish';
     });
+    const fx = box.querySelector('#fixit'); if (fx) fx.addEventListener('click', () => { grab(box); v.status = 'Repaired'; if (!v.fixed) v.fixed = H.today(); draw(document); toast('Marked as repaired. Tap Save to keep it.'); });
     const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
       const i = box.querySelector('#f_' + b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide';
