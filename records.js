@@ -121,7 +121,7 @@ export const MODS = {
     row: r => ({ ...bIcon(r), t: r.purpose, s: [`Breaker ${r.number}`, r.type && r.type !== 'Breaker' ? r.type : '', r.area].filter(Boolean).join(' \u00B7 '), pill: r.amps !== '' && r.amps != null ? { cls: '', label: r.amps + ' A' } : null }),
   },
   paint: {
-    title: 'Paint', one: 'paint entry', blurb: 'Colours used outside and in each room', back: ['#/hub/house', 'House'], hub: 'house',
+    title: 'Paint', one: 'paint entry', blurb: 'Colours used outside and in each room', home: '#/rooms', homeName: 'Rooms', hidden: 1,
     fields: [
       { k: 'area', l: 'Room or area', t: 'combo', req: 1, ph: 'Outside, Lounge, Main bedroom...', src: 'windows:room', nofill: 1, sug: ['Outside', 'Lounge', 'Dining room', 'Kitchen', 'Scullery', 'Main bedroom', 'Bedroom 2', 'Bedroom 3', 'Bathroom', 'Toilet', 'Passage', 'Study', 'Garage', 'Laundry'] },
       { k: 'surface', l: 'What was painted', t: 'combo', req: 1, sug: ['Walls', 'Feature wall', 'Ceiling', 'Skirting', 'Cornice', 'Doors', 'Door frames', 'Window frames', 'Cupboards', 'Roof', 'Boundary wall', 'Outbuilding', 'Gate', 'Fascia and barge boards', 'Pillars', 'Other'] },
@@ -143,7 +143,7 @@ export const MODS = {
     row: r => ({ t: r.surface + (r.where ? ' (' + r.where + ')' : ''), s: [r.colour, [r.brand, r.code].filter(Boolean).join(' '), r.finish].filter(Boolean).join(', '), right: r.date ? fmt(r.date).slice(3) : '' }),
   },
   windows: {
-    title: 'Windows', one: 'window', blurb: 'Sizes, blinds and curtains', back: ['#/hub/house', 'House'], hub: 'house',
+    title: 'Windows', one: 'window', blurb: 'Sizes, blinds and curtains', home: '#/rooms', homeName: 'Rooms', hidden: 1,
     fields: [
       { k: 'room', l: 'Room', t: 'combo', req: 1, ph: 'Lounge, Main bedroom...', src: 'paint:area', nofill: 1, sug: ['Outside', 'Lounge', 'Dining room', 'Kitchen', 'Scullery', 'Main bedroom', 'Bedroom 2', 'Bedroom 3', 'Bathroom', 'Toilet', 'Passage', 'Study', 'Garage', 'Laundry'] },
       { k: 'window', l: 'Window name', t: 'text', ph: 'Only if the room has more than one window' },
@@ -532,10 +532,10 @@ export async function counts() {
   return c;
 }
 
-export async function screen(key, arg) {
+export async function screen(key, arg, pre) {
   const M = MODS[key];
   if (!M) return { html: '<h1>Not found</h1>' };
-  return arg ? form(key, M, arg) : list(key, M);
+  return arg ? form(key, M, arg, pre) : list(key, M);
 }
 
 /* ---------- list ---------- */
@@ -636,13 +636,14 @@ function summary(recs, mode) {
 }
 
 /* ---------- form ---------- */
-async function form(key, M, arg) {
+async function form(key, M, arg, pre) {
   M = { ...M, fields: M.fields.filter(f => !f.noform) };
   const { esc, svg, ICON, toast } = H;
   const editing = arg === 'new' ? null : (await db.getAll('records')).find(r => r.id === +arg && r.mod === key);
   if (arg !== 'new' && !editing) return { html: '<h1>Not found</h1><a class="back" href="#/m/' + key + '">Back</a>' };
   const v = editing ? { ...editing } : {};
   if (!editing) M.fields.forEach(f => { if (f.def) v[f.k] = f.def === 'today' ? H.today() : f.def; });
+  if (!editing && pre) { const rf = M.fields.find(f => f.k === 'area' || f.k === 'room'); if (rf) v[rf.k] = decodeURIComponent(pre); }
   const others = (await all(key)).filter(r => !editing || r.id !== editing.id);
   const collsFor = key === 'games' ? await all('collectables') : [];
   const pend = {}, files = {}, ext = {};
@@ -694,7 +695,7 @@ async function form(key, M, arg) {
   function draw(root) {
     const box = root.querySelector('#form');
     box.innerHTML = `
-      <div class="col"><a class="back" href="#/m/${key}">${svg(ICON.back, 18, 2)} ${esc(M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
+      <div class="col"><a class="back" href="${M.home || '#/m/' + key}">${svg(ICON.back, 18, 2)} ${esc(M.home ? M.homeName : M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
       ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + fishExtra(f)).join('')}
       ${key === 'carissues' && (v.status || 'Open') !== 'Repaired' ? '<button type="button" class="btn ghost" id="fixit">Mark as repaired today</button>' : ''}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
@@ -837,13 +838,13 @@ async function form(key, M, arg) {
       for (const f of M.fields) if (f.src === 'stores' && rec[f.k]) await H.addStore(rec[f.k]);
       if (editing) { rec.id = editing.id; await db.put('records', rec); } else await db.add('records', rec);
       urls.forEach(u => URL.revokeObjectURL(u));
-      toast('Saved'); location.hash = '#/m/' + key;
+      toast('Saved'); location.hash = M.home || '#/m/' + key;
     });
     const dl = box.querySelector('#del');
     if (dl) dl.addEventListener('click', async () => {
       if (!confirm('Delete this ' + M.one + '?')) return;
       for (const f of M.fields.filter(f => f.t === 'file')) if (editing[f.k]) await db.del('receipts', editing[f.k]);
-      await db.del('records', editing.id); toast('Deleted'); location.hash = '#/m/' + key;
+      await db.del('records', editing.id); toast('Deleted'); location.hash = M.home || '#/m/' + key;
     });
   }
   return { html, bind(root) { draw(root); } };
