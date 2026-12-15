@@ -303,7 +303,7 @@ async function rules() {
 }
 
 /* ---------- leave balance ---------- */
-const fd = n => (Math.round(n * 100) / 100).toFixed(2).replace(/\.?0+$/, '') || '0';
+const fd = n => (Math.round(n * 10000) / 10000).toFixed(4).replace(/\.?0+$/, '') || '0';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 let LY = null;
 const loadLvCfg = async () => ({ start: H.today().slice(0, 4), openA: 0, acc: 1.75, openO: 0, ...(await H.db.getSetting('leaveCfg', {})) });
