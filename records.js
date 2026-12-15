@@ -678,7 +678,7 @@ async function form(key, M, arg, pre) {
           ${it.map((x, i) => `<div class="card" style="padding:12px;gap:8px;display:flex;flex-direction:column" data-it="${i}"><input class="it-d" type="text" placeholder="e.g. Timing belt kit" value="${esc(x.d)}" autocomplete="off"><div class="row" style="gap:8px;align-items:center"><select class="it-k" style="flex:0 0 108px;width:108px">${['Part', 'Labour', 'Other'].map(o => `<option${o === x.k ? ' selected' : ''}>${o}</option>`).join('')}</select><input class="it-a" type="text" inputmode="decimal" placeholder="R" value="${esc(x.a)}" autocomplete="off"><button type="button" class="link" data-itrm="${i}" style="padding:0 6px;flex:none">Remove</button></div></div>`).join('')}
           <button type="button" class="btn ghost" data-itadd="${f.k}">+ Add item</button><span class="note" id="ittot"></span></div>`;
       }
-      case 'secret': return `<div class="col" style="gap:6px">${lab}<div class="row"><input type="password" id="${id}" value="${esc(val)}" autocomplete="off" spellcheck="false"><button type="button" class="link" data-show="${f.k}" style="padding:0 6px">Show</button><button type="button" class="link" data-copy="${f.k}" style="padding:0 6px">Copy</button></div></div>`;
+      case 'secret': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" class="secret masked" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" style="word-break:break-all">${esc(val)}</textarea><div class="row" style="gap:16px"><button type="button" class="link" data-show="${f.k}">Show</button><button type="button" class="link" data-copy="${f.k}">Copy</button></div></div>`;
       case 'file': {
         const b = pend[f.k] || files[f.k]?.blob || files[f.k];
         const has = !!(pend[f.k] || (v[f.k] && files[f.k]));
@@ -785,8 +785,9 @@ async function form(key, M, arg, pre) {
     const fx = box.querySelector('#fixit'); if (fx) fx.addEventListener('click', () => { grab(box); v.status = 'Repaired'; if (!v.fixed) v.fixed = H.today(); draw(document); toast('Marked as repaired. Tap Save to keep it.'); });
     const rn = box.querySelector('#renew'); if (rn) rn.addEventListener('click', () => { grab(box); if (!v.licence) { toast('Enter the licence expiry date first'); return; } const n = renewDate(v.licence); v.licence = n; draw(document); toast('Moved to ' + fmt(n) + '. Tap Save to keep it.'); });
     box.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
-      const i = box.querySelector('#f_' + b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide';
+      const i = box.querySelector('#f_' + b.dataset.show); i.classList.toggle('masked'); b.textContent = i.classList.contains('masked') ? 'Show' : 'Hide';
     }));
+    box.querySelectorAll('textarea.secret').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight, 56) + 'px'; }; fit(); t.addEventListener('input', fit); t.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); }); });
     box.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
       const t = box.querySelector('#f_' + b.dataset.copy).value; if (!t) return;
       try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast('Could not copy'); }
