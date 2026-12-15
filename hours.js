@@ -175,6 +175,7 @@ async function main() {
   const pane = (k, h) => `<div class="wpane" data-p="${k}"${WT === k ? '' : ' hidden'}>${h}</div>`;
   return { html: `<div class="row between"><h1>Work hours</h1><button class="btn ghost" id="wm" aria-label="More options" aria-expanded="false" style="width:48px;flex:none;padding:0;font-size:22px;line-height:1">&#8943;</button></div>
     <div class="list" id="wmenu" hidden><a class="item" href="#/hours/import"><span class="col" style="flex:1"><span class="t">Import work times</span><span class="s">Bring in your history from Excel or CSV</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
+      <a class="item" href="#/hours/pay"><span class="col" style="flex:1"><span class="t">Salary increases</span><span class="s">Starting salary and every increase, with the new salary worked out</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>
       <a class="item" href="#/hours/rules"><span class="col" style="flex:1"><span class="t">Work rules</span><span class="s">Mon to Thu ${hm(cfg.mt)}, Fri ${hm(cfg.fr)}, lunch ${cfg.lunch} min before ${hm(cfg.cut)}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a></div>
     ${todayCard}
     <div class="row between"><button class="btn ghost" id="mp" style="width:auto;padding:0 16px" aria-label="Previous month">&#9664;</button><h2 style="margin:0">${monthLabel(HM)}</h2><button class="btn ghost" id="mn" style="width:auto;padding:0 16px" aria-label="Next month">&#9654;</button></div>
@@ -299,6 +300,79 @@ async function rules() {
       await H.db.setSetting('hoursCfg', c); H.toast('Saved'); location.hash = '#/hours';
     });
     root.querySelector('#rs').addEventListener('click', async () => { await H.db.setSetting('hoursCfg', { ...DEF }); H.toast('Standard rules restored'); location.hash = '#/hours'; });
+  } };
+}
+
+
+/* ---------- salary increases ---------- */
+const rand = n => 'R ' + (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const pc = n => (Math.round(n * 1000) / 1000).toString() + '%';
+export function salaryCalc(cfg, raises) {
+  if (!cfg || !(cfg.amount > 0)) return null;
+  const list = [...raises].sort((a, b) => (+a.year - +b.year) || String(a.eff || '').localeCompare(String(b.eff || '')) || a.id - b.id);
+  let cur = Math.round(cfg.amount * 100) / 100;
+  const rows = list.map(r => { const before = cur; cur = Math.round(before * (1 + r.pct / 100) * 100) / 100; return { ...r, before, after: cur, diff: Math.round((cur - before) * 100) / 100 }; });
+  return { start: Math.round(cfg.amount * 100) / 100, rows, now: cur, total: cfg.amount ? (cur / cfg.amount - 1) * 100 : 0 };
+}
+async function pay() {
+  const { esc } = H, cfg = await H.db.getSetting('salaryCfg', null);
+  const raises = (await H.db.getAll('records')).filter(r => r.mod === 'raise');
+  const c = salaryCalc(cfg, raises), per = cfg && cfg.per === 'Annual' ? 'per year' : 'per month';
+  if (!c) return { html: `${back('#/hours', 'Work hours')}<h1>Salary increases</h1><div class="card"><h2>Set your starting salary</h2><span class="note">Enter the salary you started from. Then add each increase with its year and percentage, and the app works out the new salary every time.</span><a class="btn" href="#/hours/payset">Set starting salary</a></div>` };
+  const byYear = {}; c.rows.forEach(r => (byYear[r.year] = byYear[r.year] || []).push(r));
+  const years = Object.keys(byYear).sort((a, b) => b - a);
+  return { html: `${back('#/hours', 'Work hours')}<div class="head"><div class="col"><span class="sub">${esc(per)}</span><h1>Salary increases</h1></div><a class="fab" href="#/hours/raise/new" aria-label="Add increase">${H.svg(H.ICON.plus, 22, 2)}</a></div>
+    <div class="card"><span class="sub">Current salary</span><span class="big">${rand(c.now)}</span>
+      <div class="kv"><span>Starting salary${cfg.year ? ' (' + esc(String(cfg.year)) + ')' : ''}</span><b>${rand(c.start)}</b></div>
+      <div class="kv"><span>Increases so far</span><b>${c.rows.length}</b></div>
+      <div class="kv"><span>Total growth</span><b>${pc(c.total)}</b></div>
+      <a class="link" href="#/hours/payset">Change starting salary</a></div>
+    ${c.rows.length ? years.map(y => `<div class="col" style="gap:8px"><h2>${esc(y)}</h2><div class="list">${byYear[y].map(r => `<a class="item" href="#/hours/raise/${r.id}"><span class="col" style="flex:1;min-width:0"><span class="t">+${pc(r.pct)} to ${rand(r.after)}</span><span class="s">${rand(r.before)} + ${rand(r.diff)}${r.eff ? ', from ' + esc(r.eff) : ''}${r.note ? ', ' + esc(r.note) : ''}</span></span>${H.svg(H.ICON.chev, 20, 2)}</a>`).join('')}</div></div>`).join('') : '<div class="empty">No increases yet. Tap + to add the first one.</div>'}` };
+}
+async function paySet() {
+  const { esc } = H, cfg = await H.db.getSetting('salaryCfg', null) || { amount: '', year: '', per: 'Monthly' };
+  return { html: `${back('#/hours/pay', 'Salary')}<h1>Starting salary</h1><div class="col" style="gap:14px">
+    <label class="f">Starting salary (Rand)<input type="text" inputmode="decimal" id="sa" value="${esc(String(cfg.amount ?? ''))}" placeholder="0.00" autocomplete="off"></label>
+    <label class="f">This is<select id="sp"><option${cfg.per !== 'Annual' ? ' selected' : ''}>Monthly</option><option${cfg.per === 'Annual' ? ' selected' : ''}>Annual</option></select></label>
+    <label class="f">Year it started (optional)<input type="text" inputmode="numeric" id="sy" value="${esc(String(cfg.year || ''))}" maxlength="4" placeholder="2020" autocomplete="off"></label>
+    <span class="note">Changing this recalculates every increase.</span><button class="btn" id="sv">Save</button></div>`,
+  bind(root) {
+    root.querySelector('#sv').addEventListener('click', async () => {
+      const amount = parseFloat(root.querySelector('#sa').value.replace(/\s/g, '').replace(',', '.'));
+      if (!(amount > 0)) { H.toast('Enter the starting salary'); return; }
+      await H.db.setSetting('salaryCfg', { amount, per: root.querySelector('#sp').value, year: root.querySelector('#sy').value.trim() });
+      H.toast('Saved'); location.hash = '#/hours/pay';
+    });
+  } };
+}
+async function raise(id) {
+  const { esc } = H, ex = id === 'new' ? null : (await H.db.getAll('records')).find(r => r.id === +id && r.mod === 'raise');
+  if (id !== 'new' && !ex) return { html: '<h1>Not found</h1>' + back('#/hours/pay', 'Salary') };
+  const cfg = await H.db.getSetting('salaryCfg', null);
+  if (!cfg) { location.hash = '#/hours/payset'; return { html: '' }; }
+  const v = ex ? { ...ex } : { year: H.today().slice(0, 4), pct: '', eff: '', note: '' };
+  return { html: `${back('#/hours/pay', 'Salary')}<h1>${ex ? 'Edit increase' : 'Add increase'}</h1><div class="col" style="gap:14px">
+    <label class="f">Year<input type="text" inputmode="numeric" id="ry" value="${esc(String(v.year))}" maxlength="4" autocomplete="off"></label>
+    <label class="f">Increase (%)<input type="text" inputmode="decimal" id="rp" value="${esc(String(v.pct))}" placeholder="5.5" autocomplete="off"></label>
+    <label class="f">Effective from, so two in one year stay in order (optional)<input type="date" id="re" value="${esc(v.eff || '')}"></label>
+    <label class="f">Note (optional)<input type="text" id="rn" value="${esc(v.note || '')}" placeholder="Annual increase, promotion..." autocomplete="off"></label>
+    <div class="card" id="rv" style="display:none"></div>
+    <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
+  bind(root) {
+    const $ = s => root.querySelector(s);
+    const num = () => parseFloat($('#rp').value.replace(',', '.'));
+    const prev = async () => { const rs = (await H.db.getAll('records')).filter(r => r.mod === 'raise' && (!ex || r.id !== ex.id)); const c = salaryCalc(cfg, rs); return c ? c.now : 0; };
+    const calc = async () => { const p = num(), el = $('#rv'); if (!Number.isFinite(p) || ex) { el.style.display = 'none'; return; } const b = await prev(); el.style.display = ''; el.innerHTML = `<span class="sub">Latest salary ${rand(b)} becomes</span><span class="big">${rand(Math.round(b * (1 + p / 100) * 100) / 100)}</span>`; };
+    $('#rp').addEventListener('input', calc);
+    $('#sv').addEventListener('click', async () => {
+      const year = $('#ry').value.trim(), pct = num();
+      if (!/^\d{4}$/.test(year)) { H.toast('Enter the year, for example 2026'); return; }
+      if (!Number.isFinite(pct)) { H.toast('Enter the percentage'); return; }
+      const o = { mod: 'raise', year, pct, eff: $('#re').value, note: $('#rn').value.trim(), updated: Date.now() };
+      if (ex) await H.db.put('records', { ...ex, ...o }); else await H.db.add('records', { ...o, created: Date.now() });
+      H.toast('Saved'); location.hash = '#/hours/pay';
+    });
+    const d = $('#del'); if (d) d.addEventListener('click', async () => { if (!confirm('Delete this increase?')) return; await H.db.del('records', ex.id); location.hash = '#/hours/pay'; });
   } };
 }
 
@@ -594,6 +668,9 @@ export async function screen(a, b, c) {
     case 'lv': return lvScreen();
     case 'lvset': return lvSet();
     case 'lvadj': return lvAdj(b || 'new');
+    case 'pay': return pay();
+    case 'payset': return paySet();
+    case 'raise': return raise(b || 'new');
     case 'rules': return rules();
     case 'import': return importScreen();
     default: return main();
