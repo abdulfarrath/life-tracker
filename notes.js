@@ -60,7 +60,7 @@ async function view(id) {
     if (b.k === 'table') {
       const rs = b.rows || []; if (!rs.length) return '';
       const row = (r, th) => `<tr>${r.map(c => `<${th ? 'th' : 'td'}>${H.esc(c)}</${th ? 'th' : 'td'}>`).join('')}</tr>`;
-      return `<div class="ntblw"><table class="ntbl">${b.head ? `<thead>${row(rs[0], true)}</thead>` : ''}<tbody>${rs.slice(b.head ? 1 : 0).map(r => row(r, false)).join('')}</tbody></table></div>`;
+      return `<div class="ntblw"><table class="ntbl${b.fit ? ' fit' : ''}">${b.head ? `<thead>${row(rs[0], true)}</thead>` : ''}<tbody>${rs.slice(b.head ? 1 : 0).map(r => row(r, false)).join('')}</tbody></table></div>`;
     }
     if (b.k === 'img') {
       const x = blobs[b.img]; if (!x) return '';
@@ -122,6 +122,7 @@ async function edit(arg) {
       box.querySelectorAll('[data-i]').forEach(el => { bl[+el.dataset.i].t = el.value; });
       box.querySelectorAll('[data-c]').forEach(el => { const [i, r, c] = el.dataset.c.split(':').map(Number); bl[i].rows[r][c] = el.value; });
       box.querySelectorAll('[data-hd]').forEach(el => { bl[+el.dataset.hd].head = el.checked; });
+      box.querySelectorAll('[data-fit]').forEach(el => { bl[+el.dataset.fit].fit = el.checked; });
     };
     const prev = b => { const f = b._file || (b.img && blobs[b.img] && blobs[b.img].blob); if (!f) return ''; const t = f.type || ''; if (t.startsWith('image/')) { const u = URL.createObjectURL(f); urls.push(u); return `<img class="thumb" alt="Picture" src="${u}">`; } return `<span class="note">${H.esc(b._file ? b._file.name : (blobs[b.img] && blobs[b.img].name) || 'Saved file')}</span>`; };
     const draw = () => {
@@ -130,7 +131,7 @@ async function edit(arg) {
         let inner;
         if (b.k === 'h') inner = `<div class="row" style="gap:8px"><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Heading" autocomplete="off" style="flex:1;min-width:0"><select data-lv="${i}" style="flex:none;width:92px">${Array.from({ length: MAXL }, (_, q) => `<option value="${q + 1}" ${q + 1 === b.lv ? 'selected' : ''}>Level ${q + 1}</option>`).join('')}</select></div>`;
         else if (b.k === 'img') inner = `${prev(b)}<div class="row" style="gap:8px"><button type="button" class="btn ghost" data-pick="${i}">${(b._file || b.img) ? 'Replace' : H.svg(H.ICON.cam, 20) + ' Photo or file'}</button></div><input type="file" accept="image/*,application/pdf" data-file="${i}" hidden><input type="text" data-i="${i}" value="${H.esc(b.t || '')}" placeholder="Caption (optional)" autocomplete="off">`;
-        else if (b.k === 'table') inner = `<div class="ntblw"><table class="ntbl ned">${b.rows.map((r, ri) => `<tr>${r.map((c, ci) => `<td><textarea rows="1" data-c="${i}:${ri}:${ci}" aria-label="Row ${ri + 1} column ${ci + 1}" class="${b.head && ri === 0 ? 'nth' : ''}">${H.esc(c)}</textarea></td>`).join('')}</tr>`).join('')}</table></div><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-tr="${i}">+ Row</button><button type="button" class="btn ghost sm" data-tc="${i}">+ Column</button><button type="button" class="btn ghost sm" data-xr="${i}" ${b.rows.length < 2 ? 'disabled' : ''}>- Row</button><button type="button" class="btn ghost sm" data-xc="${i}" ${b.rows[0].length < 2 ? 'disabled' : ''}>- Column</button></div><label class="row" style="gap:8px;font-size:14px"><input type="checkbox" data-hd="${i}" ${b.head ? 'checked' : ''} style="width:auto"> First row is a heading</label>`;
+        else if (b.k === 'table') inner = `<div class="ntblw"><table class="ntbl ned${b.fit ? ' fit' : ''}">${b.rows.map((r, ri) => `<tr>${r.map((c, ci) => `<td><textarea rows="1" data-c="${i}:${ri}:${ci}" aria-label="Row ${ri + 1} column ${ci + 1}" class="${b.head && ri === 0 ? 'nth' : ''}">${H.esc(c)}</textarea></td>`).join('')}</tr>`).join('')}</table></div><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" data-tr="${i}">+ Row</button><button type="button" class="btn ghost sm" data-tc="${i}">+ Column</button><button type="button" class="btn ghost sm" data-xr="${i}" ${b.rows.length < 2 ? 'disabled' : ''}>- Row</button><button type="button" class="btn ghost sm" data-xc="${i}" ${b.rows[0].length < 2 ? 'disabled' : ''}>- Column</button></div><label class="row" style="gap:8px;font-size:14px"><input type="checkbox" data-hd="${i}" ${b.head ? 'checked' : ''} style="width:auto"> First row is a heading</label><label class="row" style="gap:8px;font-size:14px"><input type="checkbox" data-fit="${i}" ${b.fit ? 'checked' : ''} style="width:auto"> Fit columns to their contents (scroll sideways)</label>`;
         else inner = `<textarea data-i="${i}" rows="${b.k === 'code' ? 4 : 3}" class="${b.k === 'code' ? 'ncodein' : ''}" placeholder="${b.k === 'code' ? 'Paste a command or prompt here' : 'Write here'}">${H.esc(b.t || '')}</textarea>`;
         return `<div class="nbk" style="margin-left:${margin}px"><div class="row between"><span class="pill ${b.k === 'code' ? 'amber' : b.k === 'img' ? 'green' : ''}">${b.k === 'h' ? 'Heading ' + b.lv : KINDS[b.k]}</span><span class="row" style="gap:2px"><button type="button" class="link" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">&#9650;</button><button type="button" class="link" data-dn="${i}" ${i === bl.length - 1 ? 'disabled' : ''} aria-label="Move down">&#9660;</button><button type="button" class="link" data-rm="${i}">Remove</button></span></div>${inner}</div>`;
       }).join('');
@@ -144,6 +145,7 @@ async function edit(arg) {
       box.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { grab(); const a = b.dataset.add; if (a === 'h1') bl.push({ k: 'h', lv: 1, t: '' }); else if (a === 'h2') { const last = [...bl].reverse().find(x => x.k === 'h'); bl.push({ k: 'h', lv: last ? Math.min(MAXL, last.lv + 1) : 1, t: '' }); } else if (a === 'table') bl.push({ k: 'table', t: '', head: true, rows: [['', '', ''], ['', '', ''], ['', '', '']] }); else bl.push({ k: a, t: '' }); draw(); const l = box.querySelectorAll('[data-i]'); if (a === 'table') { const f = box.querySelectorAll('[data-c]'); if (f.length) f[f.length - 9 < 0 ? 0 : f.length - 9].focus(); } else if (l.length && a !== 'img') l[l.length - 1].focus(); }));
       const fit = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
       box.querySelectorAll('textarea[data-c]').forEach(el => { fit(el); el.addEventListener('input', () => fit(el)); });
+      box.querySelectorAll('[data-fit]').forEach(el => el.addEventListener('change', () => { grab(); draw(); }));
       const tb = (sel, fn) => box.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => { grab(); const t = bl[+b.dataset[sel.slice(6, -1)]]; fn(t); draw(); }));
       tb('[data-tr]', t => t.rows.push(t.rows[0].map(() => '')));
       tb('[data-tc]', t => t.rows.forEach(r => r.push('')));
@@ -167,7 +169,7 @@ async function edit(arg) {
         if (b.k === 'table') {
           const rows = b.rows.map(r => r.map(c => c.replace(/\s+$/, '').replace(/^\s*\n/, '')));
           if (!rows.flat().some(Boolean)) continue;
-          out.push({ k: 'table', t: '', head: !!b.head, rows }); continue;
+          out.push({ k: 'table', t: '', head: !!b.head, fit: !!b.fit, rows }); continue;
         }
         if (b.k === 'img') {
           if (b._file) { const f = b._file, blob = f.type.startsWith('image/') ? await H.shrink(f) : f; o.img = await H.db.add('receipts', { blob, name: f.name, type: blob.type || f.type }); }
