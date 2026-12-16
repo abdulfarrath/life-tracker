@@ -684,7 +684,8 @@ async function form(key, M, arg, pre) {
         const has = !!(pend[f.k] || (v[f.k] && files[f.k]));
         const name = pend[f.k] ? pend[f.k].name : files[f.k]?.name || 'Saved file';
         const isImg = has && ((pend[f.k] || files[f.k].blob).type || '').startsWith('image/');
-        return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>
+        const pg = (key === 'paint' && f.k === 'photo') ? `<a class="btn ghost" id="pimg" target="_blank" rel="noopener" href="https://www.google.com/">Find this colour on Google Images</a><span class="note">Opens Google in your browser. Press and hold the picture, save it, then choose it below. It shows next to this paint on the House screen.</span>` : '';
+        return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>${pg}
           ${has ? (isImg ? `<img class="thumb" alt="${esc(f.l)}" src="${url(pend[f.k] || files[f.k].blob)}">` : `<span class="note">${esc(name)}</span>`) : ''}
           <div class="row" style="gap:8px">${has ? `<button type="button" class="btn ghost" data-view="${f.k}">Open</button>` : ''}<button type="button" class="btn ghost" data-add="${f.k}">${has ? 'Replace' : svg(ICON.cam, 20) + ' Photo or file'}</button>${has ? `<button type="button" class="btn danger" data-rm="${f.k}" style="width:auto;padding:0 16px">Remove</button>` : ''}</div>
           <input type="file" id="${id}" accept="${esc(f.accept || '*/*')}" hidden></div>`;
@@ -734,6 +735,7 @@ async function form(key, M, arg, pre) {
     });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
     const aq = () => (key === 'games' ? ['name', 'brand', 'platform'] : key === 'collectables' ? ['name', 'series'] : ['name', 'brand', 'model']).map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
+    const pi = box.querySelector('#pimg'); if (pi) pi.addEventListener('click', e => { const q = ['colour', 'brand', 'code'].map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' '); if (!q) { e.preventDefault(); toast('Type the colour name first'); return; } pi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' paint colour swatch'); });
     const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q); });
     const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + (key === 'games' ? (((box.querySelector('#f_platform') || {}).value || '') === 'Board game' ? ' rules pdf' : ' manual pdf') : key === 'collectables' ? ' instructions' : ' user manual pdf')); });
     const gl = box.querySelector('#gsearch'); if (gl) gl.addEventListener('click', e => { const q = nameNow(); if (!q) { e.preventDefault(); toast('Type the fish or plant name first'); return; } gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' aquarium'); });

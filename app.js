@@ -11,7 +11,7 @@ import * as hr from './hours.js';
 import * as md from './medical.js';
 import * as sh from './shop.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 85;  // matches VERSION in sw.js
+const BUILD = 86;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -443,11 +443,13 @@ async function Rooms() {
   const card = n => {
     const ps = P.filter(r => r.area === n).sort((p, q) => cmp(p.surface, q.surface) || cmp(p.where, q.where));
     const ws = W.filter(r => r.room === n).sort((p, q) => cmp(p.window, q.window));
-    const line = (href, t, s) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span>${svg(ICON.chev, 20, 2)}</a>`;
+    const WIN = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#9fb3c8" stroke-width="1.5" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5" fill="#9fb3c8" fill-opacity=".22"/><path d="M12 3v18M4 12h16"/><path d="M6.5 8.5c.8-1 2-1 2.7-.2.9-.9 2.3-.5 2.6.6" stroke="#fff" stroke-opacity=".7" stroke-linecap="round"/></svg>';
+    const PAINT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#c9b38c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="13" height="6" rx="1.5" fill="#c9b38c" fill-opacity=".25"/><path d="M17 6h2v5h-8v3"/><rect x="9.5" y="14" width="3" height="7" rx="1"/></svg>';
+    const line = (href, t, s, th) => `<a class="item" href="${href}">${th || ''}<span class="col" style="flex:1;min-width:0"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span>${svg(ICON.chev, 20, 2)}</a>`;
     const dim = r => (r.ww !== '' && r.ww != null && r.wh !== '' && r.wh != null) ? `${r.ww} x ${r.wh} mm` : '';
     return `<details class="nsec" data-room="${esc(n)}"${ROOMS_OPEN.has(n) ? ' open' : ''}><summary>${esc(n)} <span class="s">(${ps.length} paint, ${ws.length} window${ws.length === 1 ? '' : 's'})</span></summary><div class="nin col" style="gap:10px">
-      ${ps.length ? `<span class="sub">Paint</span><div class="list">${ps.map(r => line('#/m/paint/' + r.id, r.surface + (r.where ? ' (' + r.where + ')' : ''), [r.colour, [r.brand, r.code].filter(Boolean).join(' '), r.finish].filter(Boolean).join(', '))).join('')}</div>` : ''}
-      ${ws.length ? `<span class="sub">Windows</span><div class="list">${ws.map(r => line('#/m/windows/' + r.id, r.window || 'Window', [dim(r), r.blind && 'Blind: ' + r.blind + (r.bnote ? ' (' + r.bnote + ')' : ''), r.ctype && 'Curtains: ' + r.ctype].filter(Boolean).join(', '))).join('')}</div>` : ''}
+      ${ps.length ? `<span class="sub">Paint</span><div class="list">${ps.map(r => line('#/m/paint/' + r.id, r.surface + (r.where ? ' (' + r.where + ')' : ''), [r.colour, [r.brand, r.code].filter(Boolean).join(' '), r.finish].filter(Boolean).join(', '), +r.photo ? `<span class="lth" data-rid="${+r.photo}"></span>` : `<span class="lth wico">${PAINT}</span>`)).join('')}</div>` : ''}
+      ${ws.length ? `<span class="sub">Windows</span><div class="list">${ws.map(r => line('#/m/windows/' + r.id, r.window || 'Window', [dim(r), r.blind && 'Blind: ' + r.blind + (r.bnote ? ' (' + r.bnote + ')' : ''), r.ctype && 'Curtains: ' + r.ctype].filter(Boolean).join(', '), `<span class="lth wico">${WIN}</span>`)).join('')}</div>` : ''}
       <div class="row" style="gap:8px"><a class="btn ghost sm" href="#/m/paint/new/${encodeURIComponent(n)}" style="flex:1;text-align:center">+ Paint</a><a class="btn ghost sm" href="#/m/windows/new/${encodeURIComponent(n)}" style="flex:1;text-align:center">+ Window</a></div>
     </div></details>`;
   };
@@ -456,6 +458,7 @@ async function Rooms() {
     <div class="col" style="gap:10px">${names.length ? names.map(card).join('') : '<div class="empty">Nothing yet. Type a room above, then tap + Paint or + Window.</div>'}</div>`,
     bind(root) {
       const go = k => { const n = $('#nrn', root).value.trim(); if (!n) { toast('Type a room or area first'); $('#nrn', root).focus(); return; } location.hash = `#/m/${k}/new/${encodeURIComponent(n)}`; };
+      root.querySelectorAll('.lth[data-rid]').forEach(async el => { try { const b = await db.get('receipts', +el.dataset.rid); const bl = b && (b.blob || b.data || b); if (bl instanceof Blob && bl.type.startsWith('image/')) { el.style.backgroundImage = `url(${URL.createObjectURL(bl)})`; el.classList.add('on'); el.innerHTML = ''; } } catch (e) {} });
       root.querySelectorAll('details[data-room]').forEach(d => {
         d.addEventListener('toggle', () => { d.open ? ROOMS_OPEN.add(d.dataset.room) : ROOMS_OPEN.delete(d.dataset.room); });
         d.querySelectorAll('a').forEach(l => l.addEventListener('click', () => ROOMS_OPEN.add(d.dataset.room)));
