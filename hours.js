@@ -51,6 +51,12 @@ export function calcDay(date, punches, credit, cfg, live) {
   return { req, present, net, lunchUsed, lunchOff: Math.min(lunchLeft, present), gapAwol, short, credit: cr, effShort, surplus, diff: net + cr - req, open, bad, count: ss.length };
 }
 
+/* The kind of full-day leave or public holiday that covers this date (null if it is a normal working day). */
+export function offKind(leaves, date, cfg) {
+  if (!reqFor(date, cfg)) return null;
+  for (const l of leaves) { if (!l.from || (l.mins != null && l.mins !== '')) continue; if (date >= l.from && date <= (l.to || l.from)) return l.kind || 'Leave'; }
+  return null;
+}
 export function creditMap(leaves, cfg) {
   const m = {};
   for (const l of leaves) {
@@ -128,9 +134,9 @@ export async function homeStats() {
 export async function homeCard() {
   const cfg = await loadCfg(), data = await loadAll(), today = H.today(), tr = data.days.find(d => d.date === today);
   const tc = calcDay(today, tr ? tr.punches : [], creditMap(data.leaves, cfg)[today] || 0, cfg, nowMin());
-  const l = tr && tr.punches.length ? tr.punches[tr.punches.length - 1] : null, open = l && !l.out;
+  const off = offKind(data.leaves, today, cfg), l = tr && tr.punches.length ? tr.punches[tr.punches.length - 1] : null, open = l && !l.out;
   const st = open ? `Clocked in since ${H.esc(l.in)}` : tr ? `Clocked out at ${H.esc(l.out)}` : 'Not clocked in';
-  return { html: `<div class="card"><div class="row between" style="gap:10px"><div class="col" style="min-width:0"><span class="sub">Work today</span><span class="t" style="font-size:18px;font-weight:700">${st}</span><span class="s">${tc.req ? (tr ? 'Worked ' + hm(tc.net) + ' of ' + hm(tc.req) : 'Required ' + hm(tc.req)) : (tr ? 'Weekend, ' + hm(tc.net) + ' extra' : 'Weekend, all hours count as extra')}</span></div><button class="btn ${open ? '' : 'ghost'}" id="hclk" style="width:auto;flex:none;padding:0 16px">${open ? 'Clock out' : 'Clock in'}</button></div></div>`,
+  return { html: `<div class="card"><div class="row between" style="gap:10px"><div class="col" style="min-width:0"><span class="sub">Work today</span><span class="t" style="font-size:18px;font-weight:700">${st}</span><span class="s">${off ? (tr ? H.esc(off) + ', ' + hm(tc.net) + ' worked' : H.esc(off) + ', nothing required today') : tc.req ? (tr ? 'Worked ' + hm(tc.net) + ' of ' + hm(tc.req) : 'Required ' + hm(tc.req)) : (tr ? 'Weekend, ' + hm(tc.net) + ' extra' : 'Weekend, all hours count as extra')}</span></div><button class="btn ${open ? '' : 'ghost'}" id="hclk" style="width:auto;flex:none;padding:0 16px">${open ? 'Clock out' : 'Clock in'}</button></div></div>`,
     bind: root => { const b = root.querySelector('#hclk'); if (b) b.addEventListener('click', clockNow); } };
 }
 
@@ -140,11 +146,11 @@ async function main() {
   if (!HM) HM = today.slice(0, 7);
   const md = monthData(HM, data, cfg, today, nowMin()), t = md.t;
   const tr = data.days.find(d => d.date === today), tc = calcDay(today, tr ? tr.punches : [], creditMap(data.leaves, cfg)[today] || 0, cfg, nowMin());
-  const lastIn = tr && tr.punches.length ? tr.punches[tr.punches.length - 1] : null;
+  const off = offKind(data.leaves, today, cfg), lastIn = tr && tr.punches.length ? tr.punches[tr.punches.length - 1] : null;
   const isOpen = lastIn && !lastIn.out;
   const status = isOpen ? `Clocked in since ${esc(lastIn.in)}` : tr ? `Clocked out at ${esc(lastIn.out)}` : 'Not clocked in yet';
   const todayCard = `<div class="card"><span class="sub">Today, ${DN[dow(today)]} ${dmy(today)}</span><span class="big">${status}</span>
-      ${tr ? `<span class="s">Worked so far ${hm(tc.net)} of ${hm(tc.req)}${tc.gapAwol ? `, out of the office beyond lunch ${hm(tc.gapAwol)}` : ''}</span>` : `<span class="s">${tc.req ? 'Required today: ' + hm(tc.req) : 'Weekend: all the time you work counts as extra'}</span>`}
+      ${off ? `<span class="s">${esc(off)}: nothing required today${tr ? ', worked so far ' + hm(tc.net) : ''}</span>` : tr ? `<span class="s">Worked so far ${hm(tc.net)} of ${hm(tc.req)}${tc.gapAwol ? `, out of the office beyond lunch ${hm(tc.gapAwol)}` : ''}</span>` : `<span class="s">${tc.req ? 'Required today: ' + hm(tc.req) : 'Weekend: all the time you work counts as extra'}</span>`}
       <button class="btn big" id="clk">${isOpen ? 'Clock out now' : 'Clock in now'}</button>
       <a class="link" href="#/hours/day/${today}">Add or change today's times</a></div>`;
   const yday = addDays(today, -1);
@@ -209,7 +215,7 @@ async function main() {
 async function day(date) {
   const { esc } = H, cfg = await loadCfg(), data = await loadAll();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { html: '<h1>Not found</h1>' + back('#/hours', 'Work hours') };
-  const rec = data.days.find(d => d.date === date), cr = creditMap(data.leaves, cfg)[date] || 0, today = H.today();
+  const off = offKind(data.leaves, date, cfg), rec = data.days.find(d => d.date === date), cr = creditMap(data.leaves, cfg)[date] || 0, today = H.today();
   const p = rec ? rec.punches.map(x => ({ ...x })) : [];
   const lv = data.leaves.filter(l => l.from <= date && (l.to || l.from) >= date);
   return { html: `${back('#/hours', 'Work hours')}<h1>${DN[dow(date)]} ${dmy(date)}</h1>
@@ -222,7 +228,7 @@ async function day(date) {
     const grab = () => box.querySelectorAll('[data-r]').forEach(r => { const i = +r.dataset.r; p[i].in = r.querySelector('[data-in]').value; p[i].out = r.querySelector('[data-out]').value; });
     const calc = () => {
       grab(); const c = calcDay(date, p.filter(x => x.in), cr, cfg, date === today ? nowMin() : null);
-      sum.innerHTML = `<div class="kv"><span>Required</span><b>${hm(c.req)}</b></div><div class="kv"><span>Time in the office</span><b>${hm(c.present)}</b></div>
+      sum.innerHTML = `<div class="kv"><span>Required</span><b>${off ? 'None (' + esc(off) + ')' : hm(c.req)}</b></div><div class="kv"><span>Time in the office</span><b>${hm(c.present)}</b></div>
         <div class="kv"><span>Lunch taken off</span><b>${hm(c.lunchOff)}</b></div><div class="kv"><span>Worked</span><b>${hm(c.net)}</b></div>
         ${c.gapAwol ? `<div class="kv"><span>Out of the office beyond lunch</span><b>${hm(c.gapAwol)}</b></div>` : ''}${c.credit ? `<div class="kv"><span>Leave or holiday</span><b>${hm(c.credit)}</b></div>` : ''}
         ${c.effShort > 0 ? `<span class="pill red" style="align-self:flex-start">AWOL ${hm(c.effShort)}</span>` : c.surplus > 0 ? `<span class="pill green" style="align-self:flex-start">Extra ${hm(c.surplus)}</span>` : ''}${c.bad ? '<span class="note">Check the times: a clock out is missing or earlier than the clock in.</span>' : ''}`;

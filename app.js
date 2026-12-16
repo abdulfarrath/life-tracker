@@ -11,7 +11,7 @@ import * as hr from './hours.js';
 import * as md from './medical.js';
 import * as sh from './shop.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 83;  // matches VERSION in sw.js
+const BUILD = 85;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -433,6 +433,7 @@ async function Food() {
 }
 
 /* ---------- Rooms overview: paint and windows grouped per room ---------- */
+const ROOMS_OPEN = new Set(); // rooms left expanded, kept while the app is open
 const ROOMSUG = ['Outside', 'Lounge', 'Dining room', 'Kitchen', 'Scullery', 'Main bedroom', 'Bedroom 2', 'Bedroom 3', 'Bathroom', 'Toilet', 'Passage', 'Study', 'Garage', 'Laundry'];
 async function Rooms() {
   const recs = await db.getAll('records');
@@ -444,7 +445,7 @@ async function Rooms() {
     const ws = W.filter(r => r.room === n).sort((p, q) => cmp(p.window, q.window));
     const line = (href, t, s) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0"><span class="t">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ''}</span>${svg(ICON.chev, 20, 2)}</a>`;
     const dim = r => (r.ww !== '' && r.ww != null && r.wh !== '' && r.wh != null) ? `${r.ww} x ${r.wh} mm` : '';
-    return `<details class="nsec" open><summary>${esc(n)} <span class="s">(${ps.length} paint, ${ws.length} window${ws.length === 1 ? '' : 's'})</span></summary><div class="nin col" style="gap:10px">
+    return `<details class="nsec" data-room="${esc(n)}"${ROOMS_OPEN.has(n) ? ' open' : ''}><summary>${esc(n)} <span class="s">(${ps.length} paint, ${ws.length} window${ws.length === 1 ? '' : 's'})</span></summary><div class="nin col" style="gap:10px">
       ${ps.length ? `<span class="sub">Paint</span><div class="list">${ps.map(r => line('#/m/paint/' + r.id, r.surface + (r.where ? ' (' + r.where + ')' : ''), [r.colour, [r.brand, r.code].filter(Boolean).join(' '), r.finish].filter(Boolean).join(', '))).join('')}</div>` : ''}
       ${ws.length ? `<span class="sub">Windows</span><div class="list">${ws.map(r => line('#/m/windows/' + r.id, r.window || 'Window', [dim(r), r.blind && 'Blind: ' + r.blind + (r.bnote ? ' (' + r.bnote + ')' : ''), r.ctype && 'Curtains: ' + r.ctype].filter(Boolean).join(', '))).join('')}</div>` : ''}
       <div class="row" style="gap:8px"><a class="btn ghost sm" href="#/m/paint/new/${encodeURIComponent(n)}" style="flex:1;text-align:center">+ Paint</a><a class="btn ghost sm" href="#/m/windows/new/${encodeURIComponent(n)}" style="flex:1;text-align:center">+ Window</a></div>
@@ -455,7 +456,11 @@ async function Rooms() {
     <div class="col" style="gap:10px">${names.length ? names.map(card).join('') : '<div class="empty">Nothing yet. Type a room above, then tap + Paint or + Window.</div>'}</div>`,
     bind(root) {
       const go = k => { const n = $('#nrn', root).value.trim(); if (!n) { toast('Type a room or area first'); $('#nrn', root).focus(); return; } location.hash = `#/m/${k}/new/${encodeURIComponent(n)}`; };
-      $('#nrp', root).addEventListener('click', () => go('paint')); $('#nrw', root).addEventListener('click', () => go('windows'));
+      root.querySelectorAll('details[data-room]').forEach(d => {
+        d.addEventListener('toggle', () => { d.open ? ROOMS_OPEN.add(d.dataset.room) : ROOMS_OPEN.delete(d.dataset.room); });
+        d.querySelectorAll('a').forEach(l => l.addEventListener('click', () => ROOMS_OPEN.add(d.dataset.room)));
+      });
+      $('#nrp', root).addEventListener('click', () => { const n = $('#nrn', root).value.trim(); if (n) ROOMS_OPEN.add(n); go('paint'); }); $('#nrw', root).addEventListener('click', () => { const n = $('#nrn', root).value.trim(); if (n) ROOMS_OPEN.add(n); go('windows'); });
     } };
 }
 async function Hub(name) {
