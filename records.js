@@ -60,9 +60,9 @@ const bIcon = r => {
 };
 export const MODS = {
   appliances: {
-    title: 'Appliances', one: 'appliance', blurb: 'Warranty, model and serial numbers',
+    title: 'Warranties', one: 'item', blurb: 'Anything with a warranty: dates, serial numbers and receipts',
     fields: [
-      { k: 'name', l: 'Item', t: 'text', req: 1, ph: 'Fridge, washing machine...' },
+      { k: 'name', l: 'Item', t: 'text', req: 1, ph: 'Fridge, phone, power tool, mattress...' },
       { k: 'brand', l: 'Brand', t: 'text' },
       { k: 'model', l: 'Model', t: 'text' },
       { k: 'serial', l: 'Serial number', t: 'text' },
@@ -70,7 +70,7 @@ export const MODS = {
       { k: 'bought', l: 'Date bought', t: 'date', def: 'today' },
       { k: 'price', l: 'Price', t: 'money' },
       { k: 'months', l: 'Warranty (months)', t: 'number', ph: '24' },
-      { k: 'photo', l: 'Photo of the appliance', t: 'file', accept: 'image/*' },
+      { k: 'photo', l: 'Photo of the item', t: 'file', accept: 'image/*' },
       { k: 'receipt', l: 'Payment receipt', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'manual', l: 'Manual', t: 'file', accept: 'image/*,application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },

@@ -11,7 +11,7 @@ import * as hr from './hours.js';
 import * as md from './medical.js';
 import * as sh from './shop.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 87;  // matches VERSION in sw.js
+const BUILD = 88;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -381,7 +381,7 @@ async function More() {
     ...Object.entries(rec.MODS).filter(([, m]) => !m.hub && !m.hidden).map(([k, m]) => ({ t: m.title, s: m.blurb, href: '#/m/' + k, n: cnt[k] || 0 })),
   ].sort((p, q) => p.t.localeCompare(q.t));
   const link = (href, t, s, right) => `<a class="item" href="${href}"><span class="col"><span class="t">${t}</span><span class="s">${s}</span></span>${right || svg(ICON.chev, 20, 2)}</a>`;
-  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Shopping list', 'Grades', 'Food', 'Appliances', 'DB board', 'Emergency numbers', 'Water readings', 'House']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
+  const GROUPS = [['Work and health', ['Leave', 'Medical']], ['Family and home', ['Shopping list', 'Grades', 'Food', 'Warranties', 'DB board', 'Emergency numbers', 'Water readings', 'House']], ['Vehicles and tech', ['Cars', 'Computers', 'Software']], ['Hobbies', ['Aquariums', 'Notes']]];
   const seen = new Set(), grouped = GROUPS.map(([g, names]) => [g, names.map(n => secs.find(x => x.t === n)).filter(Boolean)]);
   grouped.forEach(([, l]) => l.forEach(x => seen.add(x.t)));
   const rest = secs.filter(x => !seen.has(x.t)); if (rest.length) grouped.push(['Other', rest]);
@@ -529,7 +529,7 @@ async function ImportScreen() {
   const waterRecs = allRecs.filter(x => x.mod === 'water'), applRecs = allRecs.filter(x => x.mod === 'appliances');
   const APP_FIELDS = [['name', 'Item', 'Choose a column'], ['brand', 'Brand', 'Not used'], ['model', 'Model', 'Not used'], ['serial', 'Serial number', 'Not used'], ['store', 'Bought at', 'Not used'], ['bought', 'Date bought', 'Not used'], ['price', 'Price', 'Not used'], ['months', 'Warranty (months)', 'Not used'], ['notes', 'Notes', 'Not used']];
   const GEN_SKIP = ['appliances', 'water', 'notes'];
-  const KINDS = [['hours', 'Work hours (clock ins, outs, leave and stand by)'], ['medclaims', 'Medical aid claims'], ['medsavings', 'Medical savings'], ['wellness', 'Wellness day results'], ['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Appliances'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
+  const KINDS = [['hours', 'Work hours (clock ins, outs, leave and stand by)'], ['medclaims', 'Medical aid claims'], ['medsavings', 'Medical savings'], ['wellness', 'Wellness day results'], ['expenses', 'Expenses'], ['water', 'Water readings'], ['appliances', 'Warranties'], ['grades', 'Grades (terms, subjects, marks)'], ...Object.entries(rec.MODS).filter(([k]) => !GEN_SKIP.includes(k)).map(([k, m]) => [k, m.title])].sort((p, q) => p[1].localeCompare(q[1], undefined, { sensitivity: 'base' }));
   const isGen = () => !!rec.MODS[st.kind] && !GEN_SKIP.includes(st.kind);
   const genFields = () => (isGen() ? rec.MODS[st.kind].fields.filter(f => f.t !== 'file' && f.t !== 'hint' && f.t !== 'sect') : []);
   const genericMap = (headers, M) => {

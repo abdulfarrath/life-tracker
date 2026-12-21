@@ -13,7 +13,7 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 **Home**
 - This month's spending against your budget, the top category and an Add expense button.
 - **Needs attention** (only when something is due): a car licence disc expiring within 30 days, a car service due within 30 days, a tank job due within 3 days or overdue, a school important date in the next 14 days, and a reminder when the last water reading is 4 weeks old or more. Tap an item to open it.
-- Shortcut tiles to Grades, Cars, Aquariums, Appliances, Water readings and Emergency numbers.
+- Shortcut tiles to Grades, Cars, Aquariums, Warranties, Water readings and Emergency numbers.
 - The latest expenses, and a reminder when your last backup is over 2 weeks old.
 
 **More** is grouped as Spending (monthly budget, budget month, categories, stores), Your sections (A to Z; Food and Aquariums open a page with their lists; Cars and Games are on the bottom bar) and Data and privacy (import, backup, lock).
@@ -29,7 +29,7 @@ All dates are typed and shown as dd/MM/yyyy (for example 06/12/2026). Type the d
 
 **More > Your sections**
 - **Grades**: children, then school terms. Each term has a grade (RR, R, 1 to 12), start and end dates, class teachers (one per line), teacher comments, days absent, and "marks are given as" (a percentage, a level out of 7 or a level out of 5). Each term has subjects, and each subject has components (like Phonics) or assessments (tests, exams with dates and categories). The mark on the term report is the main subject mark, and the average of the components is shown beside it. Term and subject averages are rounded up (5.4 becomes 6). A category filter shows marks for one category only. Important dates per term (tests, camps, absences with the reason) show "In N days" when close. One report photo or PDF is kept per grade and year, because the latest report shows all the terms. Add it from any term's Report section.
-- **Appliances**: item, brand, model, serial number, store, date bought, price, warranty months, payment receipt and manual (photo or PDF). The list shows whether each is still under warranty.
+- **Warranties** (was called Appliances; all your existing entries are kept): list anything that has a warranty, not just appliances. Fields: item, brand, model, serial number, store, date bought, price, warranty months, payment receipt and manual (photo or PDF). The list shows whether each is still under warranty.
 - **Emergency numbers**: grouped, with a call button.
 - **Software**: licence keys (hidden until you tap Show, with a Copy button).
 - **Water readings**: meter readings, usage between readings, and a graph of the last 12 (Used or Per day).
@@ -82,7 +82,7 @@ Choose what you are importing, download its template, fill it in, then choose th
 |---|---|
 | Expenses | Life-Tracker-expenses-template.xlsx |
 | Water readings | Life-Tracker-water-template.xlsx |
-| Appliances | Life-Tracker-appliances-template.xlsx |
+| Warranties | Life-Tracker-appliances-template.xlsx |
 | Grades | Life-Tracker-grades-template.xlsx |
 | DB board | Life-Tracker-dbboard-template.xlsx |
 | Windows | Life-Tracker-windows-template.xlsx |
@@ -110,7 +110,7 @@ Number boxes (amounts, prices, marks) ignore spaces, and a comma is turned into 
 
 The Overview page also shows **Last backed up** with a **Back up now** button, so you can back up without opening More. An amber note appears when the last backup is over 2 weeks old.
 
-On the **Appliances** form, **Google Images** and **Find user manual** open Google in your browser, searching for the item, brand and model you typed. Save a picture or the manual PDF from there, then add it under **Photo of the appliance** or **Manual**. The appliance list shows the photo as a thumbnail.
+On the **Warranties** form, **Google Images** and **Find user manual** open Google in your browser, searching for the item, brand and model you typed. Save a picture or the manual PDF from there, then add it under **Photo of the appliance** or **Manual**. The appliance list shows the photo as a thumbnail.
 
 **Grades rounding:** on the Grades screen, choose **Round up** (any part of a mark counts as the next whole mark, which was how it worked before) or **Normal** (.5 and above goes up, below .5 goes down). It applies to term and subject averages. Individual marks are never rounded.
 
