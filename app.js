@@ -12,7 +12,7 @@ import * as md from './medical.js';
 import * as sh from './shop.js';
 import * as el from './elec.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 91;  // matches VERSION in sw.js
+const BUILD = 92;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -1099,8 +1099,8 @@ async function render(keepScroll) {
     stores: async () => { const c = {}; (await expenses()).forEach(e => { c[e.store] = (c[e.store] || 0) + 1; }); const seen = new Set(Object.keys(c).map(x => x.toLowerCase())); return [...Object.keys(c).sort((p, q) => p.localeCompare(q)), ...EXTRA.filter(x => !seen.has(x.toLowerCase()))].sort((p, q) => p.localeCompare(q)); },
     addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } };
   rec.init(RC);
-  el.init({ esc, svg, ICON, db, toast, render, addExpense: async (amount, note) => {
-    const store = 'Electricity (prepaid)', all = await db.getAll('expenses');
+  el.init({ esc, svg, ICON, db, toast, render, stores: RC.stores, addExpense: async (amount, note) => {
+    const store = (await db.getSetting('elecStore', 'Electricity (prepaid)')) || 'Electricity (prepaid)', all = await db.getAll('expenses');
     let cat = rememberedCat(all, store) || (CATS.find(c => /utilit|electric|home/i.test(c)) || 'Home');
     if (!CATS.includes(cat) && !all.some(e => e.category === cat)) { CATS.push(cat); await saveCats(); }
     const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

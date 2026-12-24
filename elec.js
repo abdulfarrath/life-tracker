@@ -42,7 +42,7 @@ const addBtn = total => `<button type="button" class="btn" id="addsp" data-amt="
 const table = (t, res, fixed) => `<div class="list">${res.rows.map(r => `<div class="item"><span class="col" style="flex:1"><span class="t">${H.esc(lbl(t, r.i))}</span><span class="s">at ${money(r.rate)} per unit</span></span><span class="col" style="align-items:flex-end"><span class="t">${kwh(r.units)} kWh</span><span class="s">${money(r.rand)}</span></span></div>`).join('')}${fixed ? `<div class="item"><span class="col" style="flex:1"><span class="t">Fixed charge</span></span><span class="t">${money(fixed)}</span></div>` : ''}</div>`;
 
 async function calc() {
-  const t = await load();
+  const t = await load(), store = await H.db.getSetting('elecStore', 'Electricity (prepaid)'), stores = await H.stores();
   return { html: `${back('#/more', 'More')}<div class="head"><div class="col"><span class="sub">${H.esc(t.name)}</span><h1>Electricity units</h1></div></div>
     ${tabsBar([['r2u', 'Rand to units'], ['u2r', 'Units to rand']], TAB)}
     <div class="card" style="gap:10px"><label class="f">Units already bought this month (kWh)<input type="text" inputmode="decimal" id="used" placeholder="0" autocomplete="off"></label>
@@ -52,6 +52,7 @@ async function calc() {
     <div class="card"><span class="sub">Tariff used</span><span class="s">${t.blocks.map((b, i) => `${esc2(lbl(t, i))}: ${money(eff(t, b))}`).join('<br>')}</span>
       <span class="note">${t.vat === 'excl' ? 'Rates include 15% VAT, added to the tariff.' : 'Rates are as you pay them (VAT included).'}${t.basic ? ' Fixed charge ' + money(t.basic) + ' per month.' : ''} ${H.esc(t.year)}, checked ${H.esc(t.asAt)}.</span>
       <a class="btn ghost" href="#/elec/tariff">Check or update tariffs</a></div>
+    <div class="card" style="gap:8px"><label class="f">Store used when you add a purchase to Spend<input type="text" id="est" list="estl" value="${H.esc(store)}" placeholder="e.g. NMBM, or the shop you buy from" autocomplete="off"></label><datalist id="estl">${stores.map(x => `<option value="${H.esc(x)}">`).join('')}</datalist><span class="note">Pick one of your stores from the list, or type the name you want.</span></div>
     <span class="note">An estimate for planning. Your vending machine's final units can differ slightly because of rounding and any arrears or fixed charges.</span>`,
   bind(root) {
     const $ = s => root.querySelector(s), n = s => { const v = parseFloat(String($(s).value).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : 0; };
@@ -68,6 +69,7 @@ async function calc() {
       o.innerHTML = `<div class="card"><span class="sub">You pay</span><span class="big">${money(res.rand + fix)}</span><span class="s">for ${kwh(u)} kWh${fix ? ', including the ' + money(fix) + ' fixed charge' : ''}, average ${money(res.rand / u)} per unit</span></div>${table(t, res, fix)}${addBtn(res.rand + fix)}`;
       LASTADD = { amount: res.rand + fix, note: noteOf(t, res, fix, res.rand + fix) };
     };
+    $('#est').addEventListener('change', async () => { const v = $('#est').value.trim() || 'Electricity (prepaid)'; $('#est').value = v; await H.db.setSetting('elecStore', v); H.toast('Store saved'); });
     const t = TARIFF;
     root.addEventListener('click', async e => {
       const b = e.target.closest('#addsp'); if (!b || b.disabled || !LASTADD) return;
