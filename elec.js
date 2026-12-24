@@ -12,7 +12,7 @@ export const DEFAULT = {
 const load = async () => { const t = await H.db.getSetting('elecTariff', null); return t && t.blocks && t.blocks.length ? t : DEFAULT; };
 const r2 = n => Math.round(n * 100) / 100;
 const money = n => 'R ' + (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const kwh = n => (Math.round(n * 100) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const kwh = n => (Math.round(n * 10) / 10).toFixed(1).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const eff = (t, b) => b.rate * (t.vat === 'excl' ? 1 + VATP / 100 : 1);   // rand per unit as you pay it
 const prevCap = (t, i) => (i === 0 ? 0 : t.blocks[i - 1].upto);
 
@@ -37,6 +37,8 @@ export function unitsToRand(t, units, used = 0) {
   return { rows, units: rows.reduce((s, r) => s + r.units, 0), rand: rows.reduce((s, r) => s + r.rand, 0) };
 }
 const lbl = (t, i) => { const b = t.blocks[i], lo = prevCap(t, i); return b.upto == null ? `Above ${lo} kWh` : `${i === 0 ? 'First ' + b.upto : lo + 1 + ' to ' + b.upto} kWh`; };
+const noteOf = (t, res, fixed, total) => ['Prepaid electricity: ' + kwh(res.units) + ' kWh for ' + money(total), ...res.rows.map(r => `${lbl(t, r.i)}: ${kwh(r.units)} kWh at ${money(r.rate)} = ${money(r.rand)}`), ...(fixed ? ['Fixed charge: ' + money(fixed)] : [])].join('\n');
+const addBtn = total => `<button type="button" class="btn" id="addsp" data-amt="${r2(total)}">Add ${money(total)} to spend</button>`;
 const table = (t, res, fixed) => `<div class="list">${res.rows.map(r => `<div class="item"><span class="col" style="flex:1"><span class="t">${H.esc(lbl(t, r.i))}</span><span class="s">at ${money(r.rate)} per unit</span></span><span class="col" style="align-items:flex-end"><span class="t">${kwh(r.units)} kWh</span><span class="s">${money(r.rand)}</span></span></div>`).join('')}${fixed ? `<div class="item"><span class="col" style="flex:1"><span class="t">Fixed charge</span></span><span class="t">${money(fixed)}</span></div>` : ''}</div>`;
 
 async function calc() {
@@ -57,18 +59,24 @@ async function calc() {
     const one = () => {
       const r = n('#rand'), o = $('#o1'); if (!r) { o.innerHTML = ''; return; }
       const fix = Math.min(t.basic || 0, r), res = randToUnits(t, r - fix, used());
-      o.innerHTML = `<div class="card"><span class="sub">You get</span><span class="big">${kwh(res.units)} kWh</span><span class="s">for ${money(r)}${fix ? ' (after the ' + money(fix) + ' fixed charge)' : ''}, average ${res.units ? money(res.rand / res.units) : 'R 0.00'} per unit</span></div>${table(t, res, fix)}`;
+      o.innerHTML = `<div class="card"><span class="sub">You get</span><span class="big">${kwh(res.units)} kWh</span><span class="s">for ${money(r)}${fix ? ' (after the ' + money(fix) + ' fixed charge)' : ''}, average ${res.units ? money(res.rand / res.units) : 'R 0.00'} per unit</span></div>${table(t, res, fix)}${addBtn(r)}`;
+      LASTADD = { amount: r, note: noteOf(t, res, fix, r) };
     };
     const two = () => {
       const u = n('#units'), o = $('#o2'); if (!u) { o.innerHTML = ''; return; }
       const res = unitsToRand(t, u, used()), fix = t.basic || 0;
-      o.innerHTML = `<div class="card"><span class="sub">You pay</span><span class="big">${money(res.rand + fix)}</span><span class="s">for ${kwh(u)} kWh${fix ? ', including the ' + money(fix) + ' fixed charge' : ''}, average ${money(res.rand / u)} per unit</span></div>${table(t, res, fix)}`;
+      o.innerHTML = `<div class="card"><span class="sub">You pay</span><span class="big">${money(res.rand + fix)}</span><span class="s">for ${kwh(u)} kWh${fix ? ', including the ' + money(fix) + ' fixed charge' : ''}, average ${money(res.rand / u)} per unit</span></div>${table(t, res, fix)}${addBtn(res.rand + fix)}`;
+      LASTADD = { amount: res.rand + fix, note: noteOf(t, res, fix, res.rand + fix) };
     };
-    const t = TARIFF; root.querySelectorAll('#rand,#units,#used').forEach(el => el.addEventListener('input', () => { one(); two(); }));
+    const t = TARIFF;
+    root.addEventListener('click', async e => {
+      const b = e.target.closest('#addsp'); if (!b || b.disabled || !LASTADD) return;
+      b.disabled = true; await H.addExpense(LASTADD.amount, LASTADD.note); b.textContent = 'Added to spend'; H.toast('Added to spend. You can edit it in Spend.');
+    }); root.querySelectorAll('#rand,#units,#used').forEach(el => el.addEventListener('input', () => { one(); two(); }));
     bindPanes(root, TAB, k => { TAB = k; });
   } };
 }
-let TARIFF = DEFAULT;
+let TARIFF = DEFAULT, LASTADD = null;
 const esc2 = s => H.esc(s);
 
 async function tariff() {
