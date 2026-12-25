@@ -176,7 +176,8 @@ export const MODS = {
       { k: 'pdf', l: 'Recipe PDF', t: 'file', accept: 'application/pdf' },
       { k: 'notes', l: 'Notes', t: 'long' },
     ],
-    group: r => r.cat || 'Other',
+    group: r => srcGroup(r.source), fold: 1,
+    ginfo: rows => rows.length + (rows.length === 1 ? ' recipe' : ' recipes'),
     sort: (a, b) => a.name.localeCompare(b.name),
     row: r => ({ t: r.name, s: [r.servings !== '' && r.servings != null ? 'Serves ' + r.servings : '', r.time].filter(Boolean).join(', '), pill: r.fav === 'Yes' ? { label: 'Favourite', cls: 'green' } : undefined }),
   },
@@ -489,6 +490,9 @@ export const MODS = {
 
 const renewDate = lic => { let n = addMonths(lic, 12); if (n < H.today()) n = addMonths(H.today(), 12); return n; };
 
+/* Recipe group name: a web link shows as its site name, a blank source as "No source". */
+export const srcGroup = s => { let t = String(s || '').trim(); if (!t) return 'No source'; const m = t.match(/^(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#]|$)/i); if (m) return m[1].toLowerCase(); return t.length > 40 ? t.slice(0, 40) + '...' : t; };
+const OPENG = {};
 const badge = n => { const t = String(n || '?').trim(); const L = (t[0] || '?').toUpperCase(); let h = 0; for (const c of t.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="lth bdg" style="background:hsl(${h} 35% 28%);color:hsl(${h} 70% 85%)">${H.esc(L)}</span>`; };
 function status(r) {
   const m = +r.months;
@@ -571,9 +575,13 @@ async function list(key, M) {
     if (!l.length) out = `<div class="list"><div class="empty">${recs.length ? 'Nothing matches.' : 'Nothing saved yet. Tap + to add a ' + esc(M.one) + '.'}</div></div>`;
     else if (M.group) {
       const g = {}; l.forEach(r => (g[M.group(r)] = g[M.group(r)] || []).push(r));
-      out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2>${M.ginfo ? `<span class="s" style="margin-top:-4px">${esc(M.ginfo(g[n]))}</span>` : ''}<div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
+      if (M.fold) {
+        const op = OPENG[key] = OPENG[key] || new Set(), searching = !!(Q[key] || '').trim();
+        out = Object.keys(g).sort((a, b) => a === 'No source' ? 1 : b === 'No source' ? -1 : a.localeCompare(b)).map(n => `<details class="nsec gfold" data-g="${esc(n)}"${(searching || op.has(n)) ? ' open' : ''}><summary>${esc(n)} <span class="s">(${esc(M.ginfo ? M.ginfo(g[n]) : g[n].length)})</span></summary><div class="nin"><div class="list">${g[n].map(rowHtml).join('')}</div></div></details>`).join('');
+      } else out = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<div class="col" style="gap:6px;margin-bottom:10px"><h2>${esc(n)}</h2>${M.ginfo ? `<span class="s" style="margin-top:-4px">${esc(M.ginfo(g[n]))}</span>` : ''}<div class="list">${g[n].map(rowHtml).join('')}</div></div>`).join('');
     } else out = `<div class="list">${l.map(rowHtml).join('')}</div>`;
     $('#rl', root).innerHTML = out;
+    root.querySelectorAll('details.gfold').forEach(d => d.addEventListener('toggle', () => { const op = OPENG[key] = OPENG[key] || new Set(); if (!(Q[key] || '').trim()) d.open ? op.add(d.dataset.g) : op.delete(d.dataset.g); }));
     TH.forEach(u => URL.revokeObjectURL(u)); TH = [];
     root.querySelectorAll('.lth[data-rid]').forEach(async el => { try { const b = await db.get('receipts', +el.dataset.rid); const bl = b && (b.blob || b.data || b); if (bl instanceof Blob && bl.type.startsWith('image/')) { const u = URL.createObjectURL(bl); TH.push(u); el.style.backgroundImage = `url(${u})`; el.classList.add('on'); } } catch (e) {} });
   }

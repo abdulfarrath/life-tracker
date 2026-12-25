@@ -12,7 +12,7 @@ import * as md from './medical.js';
 import * as sh from './shop.js';
 import * as el from './elec.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 93;  // matches VERSION in sw.js
+const BUILD = 94;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
