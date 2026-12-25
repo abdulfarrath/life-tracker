@@ -12,7 +12,7 @@ import * as md from './medical.js';
 import * as sh from './shop.js';
 import * as el from './elec.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 92;  // matches VERSION in sw.js
+const BUILD = 93;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -478,10 +478,10 @@ async function Games() {
   const cnt = await rec.counts();
   const it = (href, t, s, n) => `<a class="item" href="${href}"><span class="col" style="flex:1;min-width:0;text-align:left"><span class="t">${t}</span><span class="s">${s}${n ? ', ' + n + ' saved' : ''}</span></span>${svg(ICON.chev, 20, 2)}</a>`;
   return { html: `<h1>Games</h1>
-    ${tabsBar([['coll', 'Collection'], ['mine', 'Minecraft'], ['guides', 'Guides']], GT)}
+    ${tabsBar([['coll', 'Collection'], ['mine', 'Minecraft']], GT)}
     <div class="list" data-p="coll">${it('#/m/collectables', 'Collectables', 'Cards, figures and sets', cnt.collectables)}${it('#/m/games', 'My games', 'What you own and what you are playing', cnt.games)}</div>
-    <div class="list" data-p="mine">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/m/mctrades', 'Villager trades', 'What each villager wants and gives', cnt.mctrades)}${it('#/m/mcworlds', 'World pictures', 'The picture and seed for each world', cnt.mcworlds)}</div>
-    <div class="list" data-p="guides">${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}${it('#/mc/dyes', 'Dyes', 'How to make every colour')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}${it('#/mc/tips', 'World tips', 'Co-ordinates, chunks and the world picture')}</div>`,
+    <div class="list" data-p="mine">${it('#/m/mcbuilds', 'Builds and places', 'Your bases, farms and coordinates', cnt.mcbuilds)}${it('#/m/mctrades', 'Villager trades', 'What each villager wants and gives', cnt.mctrades)}${it('#/m/mcworlds', 'World pictures', 'The picture and seed for each world', cnt.mcworlds)}</div><h2 data-p="mine" style="margin-top:6px">Guides</h2><div class="list" data-p="mine">${it('#/mc/spawn', 'Disabling spawners', 'Tips and your own pictures', cnt.mcspawner)}${it('#/mc/dyes', 'Dyes', 'How to make every colour')}${it('#/mc/ench', 'Enchanting guide', 'Anvil order and cost for each item')}${it('#/mc/food', 'Food and hunger', 'What it restores and how to make it')}${it('#/mc/discs', 'Music discs', 'Checklist of discs to collect')}${it('#/mc/ores', 'Ores and levels', 'Where to dig for each ore')}${it('#/mc/trade', 'Trading tips', 'Villagers, books and emeralds')}${it('#/mc/tips', 'World tips', 'Co-ordinates, chunks and the world picture')}</div>
+    `,
   bind(root) { bindPanes(root, GT, k => { GT = k; }); } };
 }
 
@@ -1092,6 +1092,17 @@ async function render(keepScroll) {
   const cur = name === 'hub' ? 'more' : name === 'm' ? ({ games: 'games' }[(rec.MODS[arg] || {}).hub] || 'more') : (TAB_OF[name] || 'more');
   $('#nav').innerHTML = TABS.map(([h, l, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"' : ''}>${svg(ICON[i])}${l}</a>`).join('');
 }
+
+/* ---------- back to top arrow ---------- */
+(function () {
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'totop'; b.hidden = true; b.setAttribute('aria-label', 'Back to top');
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  b.addEventListener('click', () => { const v = document.getElementById('view'); if (v) v.scrollTo({ top: 0, behavior: 'smooth' }); });
+  document.body.appendChild(b);
+  document.addEventListener('scroll', e => { if (e.target && e.target.id === 'view') b.hidden = e.target.scrollTop < 500; }, true);
+  window.addEventListener('hashchange', () => { b.hidden = true; });
+})();
 
 /* ---------- start ---------- */
 (async function start() {
