@@ -46,19 +46,16 @@ const lab = s => `${+s.slice(8, 10)} ${MN[+s.slice(5, 7) - 1]}`;
 const labY = s => `${lab(s)} ${s.slice(0, 4)}`;
 export const FLUID = [['Dry', 0], ['Sticky', 1], ['Creamy', 2], ['Watery', 3], ['Egg white', 4]];
 const LUTEAL = 14;
-export const LH = ['Not done', 'Negative', 'Faint line', 'Positive'];
 
-/* Best estimate: an LH test or the wettest fluid you saw beats the calendar. Works even with no period dates at all. */
+/* Best estimate: the wettest fluid you saw beats the calendar. Works even with no period dates at all. */
 export function estimateAll(starts, obs, today) {
   const e0 = estimate(starts, today), from = e0 ? e0.start : addDays(today, -35);
   const cur = obs.filter(o => o.d >= from && o.d <= today).sort((a, b) => a.d.localeCompare(b.d));
   const ok = o => !e0 || diff(e0.start, o.d) >= 7;                       // ignore fluid right after the period
-  const lh = [...cur].reverse().find(o => o.lh === 3 && ok(o));
-  const wet = lh ? null : [...cur].reverse().find(o => o.f >= 3 && ok(o));
-  const hit = lh || wet; if (!hit) return e0 ? { ...e0, src: 'calendar' } : null;
+  const hit = [...cur].reverse().find(o => o.f >= 3 && ok(o)); if (!hit) return e0 ? { ...e0, src: 'calendar' } : null;
   const ov = addDays(hit.d, 1), next = addDays(ov, LUTEAL), start = e0 ? e0.start : addDays(ov, -14);
   const len = e0 ? diff(start, next) : 28;
-  return { start, len, known: e0 ? e0.known : 0, day: diff(start, today) + 1, next, ov, fertile: [addDays(ov, -5), addDays(ov, 1)], peak: [addDays(ov, -2), ov], ovDay: diff(start, ov) + 1, src: lh ? 'LH test' : 'fluid', seen: hit.d, synth: !e0 };
+  return { start, len, known: e0 ? e0.known : 0, day: diff(start, today) + 1, next, ov, fertile: [addDays(ov, -5), addDays(ov, 1)], peak: [addDays(ov, -2), ov], ovDay: diff(start, ov) + 1, src: 'fluid', seen: hit.d, synth: !e0 };
 }
 
 export function cycleLen(starts) {
@@ -140,7 +137,7 @@ async function main() {
   const rows = (a, f) => `<div class="list">${a.map(f).join('')}</div>`;
   const chev = H.svg(H.ICON.chev, 20, 2);
   const starts = [...DATA.starts].sort((a, b) => b.d.localeCompare(a.d));
-  const todayPane = !e ? `<div class="card"><h2>Start here</h2><span class="note">You do not need old period dates. Add an <b>Observation</b> each day (cervical fluid, and an ovulation (LH) test if you use them). Once watery or egg white fluid or a positive LH test is logged, the fertile days are worked out from that. When the next period starts, tap <b>Period started</b>; each period logged makes the estimates better.</span></div>` : (() => {
+  const todayPane = !e ? `<div class="card"><h2>Start here</h2><span class="note">You do not need old period dates. Add an <b>Observation</b> each day (cervical fluid). Once watery or egg white fluid is logged, the fertile days are worked out from that. When the next period starts, tap <b>Period started</b>; each period logged makes the estimates better.</span></div>` : (() => {
     const [lbl, why] = estroLabel(e), inF = today >= e.fertile[0] && today <= e.fertile[1], inP = today >= e.peak[0] && today <= e.peak[1];
     const until = d => { const n = diff(today, d); return n === 0 ? 'today' : n > 0 ? 'in ' + n + ' day' + (n === 1 ? '' : 's') : Math.abs(n) + ' day' + (n === -1 ? '' : 's') + ' ago'; };
     return `<div class="card" style="gap:6px"><span class="sub">${e.synth ? 'Worked out from your observations (no period dates yet)' : `Cycle day ${e.day} of about ${e.len}`}</span><span class="big">${H.esc(lbl)}</span><span class="s">Estimated estrogen. ${H.esc(why)}</span>
@@ -148,7 +145,7 @@ async function main() {
       <div class="card">${chart(e)}<span class="note">The pink line is the typical estrogen shape for a cycle of this length. The light green band is the fertile window and the darker band the peak days.</span></div>
       <div class="card"><div class="kv"><span>Fertile window</span><b>${lab(e.fertile[0])} to ${lab(e.fertile[1])}</b></div>
         <div class="kv"><span>Peak days (wettest)</span><b>${lab(e.peak[0])} to ${lab(e.peak[1])}</b></div>
-        <div class="kv"><span>Based on</span><b>${e.src === 'calendar' ? 'Cycle length' : e.src === 'LH test' ? 'Positive LH test, ' + lab(e.seen) : 'Wettest fluid, ' + lab(e.seen)}</b></div>
+        <div class="kv"><span>Based on</span><b>${e.src === 'calendar' ? 'Cycle length' : 'Wettest fluid, ' + lab(e.seen)}</b></div>
         <div class="kv"><span>Ovulation (estimate)</span><b>${lab(e.ov)}, ${until(e.ov)}</b></div>
         <div class="kv"><span>Next period expected</span><b>${lab(e.next)}, ${until(e.next)}</b></div>
         ${wet && e.src === 'calendar' ? `<div class="kv"><span>Wettest seen this cycle</span><b>${lab(wet.d)} (${FLUID[wet.f][0]})</b></div>` : ''}</div>
@@ -158,7 +155,7 @@ async function main() {
     <div class="row" style="gap:8px"><a class="btn" href="#/cycle/start/new" style="flex:1">+ Period started</a><a class="btn ghost" href="#/cycle/obs/new" style="flex:1">+ Observation</a></div>
     ${tabsBar([['today', 'Today'], ['obs', 'Observations'], ['hist', 'Periods']], TAB)}
     <div data-p="today" class="col" style="gap:12px">${todayPane}</div>
-    <div data-p="obs">${DATA.obs.length ? rows([...DATA.obs].sort((a, b) => b.d.localeCompare(a.d)), o => `<a class="item" href="#/cycle/obs/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${labY(o.d)}: ${FLUID[o.f][0]}${o.lh > 1 ? ', LH ' + LH[o.lh].toLowerCase() : ''}</span>${o.n ? `<span class="s">${H.esc(o.n)}</span>` : ''}</span>${chev}</a>`) : '<div class="empty">No observations yet. Tap + Observation to note cervical fluid or anything else you notice.</div>'}</div>
+    <div data-p="obs">${DATA.obs.length ? rows([...DATA.obs].sort((a, b) => b.d.localeCompare(a.d)), o => `<a class="item" href="#/cycle/obs/${o.id}"><span class="col" style="flex:1;min-width:0"><span class="t">${labY(o.d)}: ${FLUID[o.f][0]}</span>${o.n ? `<span class="s">${H.esc(o.n)}</span>` : ''}</span>${chev}</a>`) : '<div class="empty">No observations yet. Tap + Observation to note cervical fluid or anything else you notice.</div>'}</div>
     <div data-p="hist">${starts.length ? rows(starts, (s) => { const nx = [...DATA.starts].map(x => x.d).sort().find(d => d > s.d); return `<a class="item" href="#/cycle/start/${s.id}"><span class="col" style="flex:1"><span class="t">${labY(s.d)}</span><span class="s">${nx ? diff(s.d, nx) + ' day cycle' : 'Current cycle'}${s.n ? ', ' + H.esc(s.n) : ''}</span></span>${chev}</a>`; }) : '<div class="empty">No periods logged yet.</div>'}</div>`,
   bind(root) { bindPanes(root, TAB, k => { TAB = k; }); } };
 }
@@ -181,22 +178,19 @@ function startForm(id) {
   } };
 }
 function obsForm(id) {
-  const ex = id === 'new' ? null : DATA.obs.find(o => o.id === +id), v = ex || { d: H.today(), f: 0, lh: 0, n: '' };
+  const ex = id === 'new' ? null : DATA.obs.find(o => o.id === +id), v = ex || { d: H.today(), f: 0, n: '' };
   return { html: `${back('#/cycle', 'MC Tracker')}<h1>${ex ? 'Edit observation' : 'Observation'}</h1><div class="col" style="gap:14px">
     <label class="f">Date<input type="date" id="d" value="${v.d}"></label>
     <div class="col" style="gap:6px"><span class="sub">Cervical fluid</span><div class="row" style="gap:6px;flex-wrap:wrap" id="fl">${FLUID.map(([n, i]) => `<button type="button" class="chip" aria-pressed="${i === v.f}" data-f="${i}">${n}</button>`).join('')}</div>
       <span class="note">From driest to wettest. Watery and egg white (clear and stretchy) mean the most fertile days.</span></div>
-    <div class="col" style="gap:6px"><span class="sub">Ovulation (LH) test, if you use them</span><div class="row" style="gap:6px;flex-wrap:wrap">${LH.map((n, i) => `<button type="button" class="chip" aria-pressed="${i === (v.lh || 0)}" data-l="${i}">${n}</button>`).join('')}</div>
-      <span class="note">A positive test usually means ovulation within 12 to 36 hours. It is the most reliable sign here.</span></div>
     <label class="f">Notes (optional)<textarea id="n" rows="3" placeholder="Anything else you noticed">${H.esc(v.n || '')}</textarea></label>
     <button class="btn" id="sv">Save</button>${ex ? '<button class="btn danger" id="del">Delete</button>' : ''}</div>`,
   bind(root) {
-    const $ = s => root.querySelector(s); let f = v.f, lh = v.lh || 0;
-    root.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { lh = +b.dataset.l; root.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
+    const $ = s => root.querySelector(s); let f = v.f;
     root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { f = +b.dataset.f; root.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
     $('#sv').addEventListener('click', async () => {
       const d = $('#d').value; if (!d) return H.toast('Pick the date');
-      if (ex) { ex.d = d; ex.f = f; ex.lh = lh; ex.n = $('#n').value.trim(); } else DATA.obs.push({ id: DATA.n++, d, f, lh, n: $('#n').value.trim() });
+      if (ex) { ex.d = d; ex.f = f; ex.n = $('#n').value.trim(); } else DATA.obs.push({ id: DATA.n++, d, f, n: $('#n').value.trim() });
       await save(); H.toast('Saved'); location.hash = '#/cycle';
     });
     const del = $('#del'); if (del) del.addEventListener('click', async () => { if (!confirm('Delete this observation?')) return; DATA.obs = DATA.obs.filter(o => o.id !== ex.id); await save(); location.hash = '#/cycle'; });

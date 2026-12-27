@@ -13,7 +13,7 @@ import * as sh from './shop.js';
 import * as el from './elec.js';
 import * as cy from './cycle.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 97;  // matches VERSION in sw.js
+const BUILD = 98;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
