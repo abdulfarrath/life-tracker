@@ -418,7 +418,7 @@ export const MODS = {
     sort: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
     row: r => {
       const n = (r.items || []).length ? r.items.filter(x => x.k === 'Part').length : (r.parts || '').split(/[\n;,]/).filter(x => x.trim()).length;
-      return { t: `${fmt(r.date)}${r.type ? ': ' + r.type : ''}`, s: [r.workshop, r.odo !== '' && r.odo != null ? r.odo + ' km' : '', n ? n + ' part' + (n === 1 ? '' : 's') + ' replaced' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) : '' };
+      return { t: `${fmt(r.date)}${r.type ? ': ' + r.type : ''}`, s: [r.workshop, r.odo !== '' && r.odo != null ? r.odo + ' km' : '', n ? n + ' part' + (n === 1 ? '' : 's') + ' replaced' : ''].filter(Boolean).join(', '), right: r.price !== '' && r.price != null ? 'R ' + Number(r.price).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' };
     },
   },
   carissues: {
@@ -670,7 +670,7 @@ async function form(key, M, arg, pre) {
       case 'long': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" rows="3">${esc(val)}</textarea></div>`;
       case 'date': return `<div class="col" style="gap:6px">${lab}<input type="date" id="${id}" value="${esc(val)}"></div>`;
       case 'number': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="${esc(f.ph || '')}" value="${esc(val)}"></div>`;
-      case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val)}"></div>`;
+      case 'money': return `<div class="col" style="gap:6px">${lab}<input type="text" inputmode="decimal" id="${id}" placeholder="R" value="${esc(val !== '' && Number.isFinite(+val) ? String(Math.round(+val * 100) / 100) : val)}"></div>`;
       case 'tel': return `<div class="col" style="gap:6px">${lab}<input type="tel" id="${id}" value="${esc(val)}" autocomplete="off"></div>`;
       case 'combo': return `<div class="col" style="gap:6px">${lab}<input type="text" id="${id}" list="dl_${f.k}" placeholder="${esc(f.ph || '')}" value="${esc(val)}" autocomplete="off"><datalist id="dl_${f.k}">${sugg(f).map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`;
       case 'list': {
@@ -684,7 +684,7 @@ async function form(key, M, arg, pre) {
         const it = v[f.k] || [];
         return `<div class="col" style="gap:8px"><span class="sub">${esc(f.l)} <span style="opacity:.6">(optional)</span></span>
           <span class="note">One line per item on the invoice: parts, labour, sundries. Amounts including VAT.</span>
-          ${it.map((x, i) => `<div class="card" style="padding:12px;gap:8px;display:flex;flex-direction:column" data-it="${i}"><input class="it-d" type="text" placeholder="e.g. Timing belt kit" value="${esc(x.d)}" autocomplete="off"><div class="row" style="gap:8px;align-items:center"><select class="it-k" style="flex:0 0 108px;width:108px">${['Part', 'Labour', 'Other'].map(o => `<option${o === x.k ? ' selected' : ''}>${o}</option>`).join('')}</select><input class="it-a" type="text" inputmode="decimal" placeholder="R" value="${esc(x.a)}" autocomplete="off"><button type="button" class="link" data-itrm="${i}" style="padding:0 6px;flex:none">Remove</button></div></div>`).join('')}
+          ${it.map((x, i) => `<div class="card" style="padding:12px;gap:8px;display:flex;flex-direction:column" data-it="${i}"><input class="it-d" type="text" placeholder="e.g. Timing belt kit" value="${esc(x.d)}" autocomplete="off"><div class="row" style="gap:8px;align-items:center"><select class="it-k" style="flex:0 0 108px;width:108px">${['Part', 'Labour', 'Other'].map(o => `<option${o === x.k ? ' selected' : ''}>${o}</option>`).join('')}</select><input class="it-a" type="text" inputmode="decimal" placeholder="R" value="${esc(x.a !== '' && Number.isFinite(+x.a) ? String(Math.round(+x.a * 100) / 100) : x.a)}" autocomplete="off"><button type="button" class="link" data-itrm="${i}" style="padding:0 6px;flex:none">Remove</button></div></div>`).join('')}
           <button type="button" class="btn ghost" data-itadd="${f.k}">+ Add item</button><span class="note" id="ittot"></span></div>`;
       }
       case 'secret': return `<div class="col" style="gap:6px">${lab}<textarea id="${id}" class="secret masked" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" style="word-break:break-all">${esc(val)}</textarea><div class="row" style="gap:16px"><button type="button" class="link" data-show="${f.k}">Show</button><button type="button" class="link" data-copy="${f.k}">Copy</button></div></div>`;
@@ -707,6 +707,7 @@ async function form(key, M, arg, pre) {
     box.innerHTML = `
       <div class="col"><a class="back" href="${M.home || '#/m/' + key}">${svg(ICON.back, 18, 2)} ${esc(M.home ? M.homeName : M.title)}</a><h1>${editing ? 'Edit ' + esc(M.one) : 'Add ' + esc(M.one)}</h1></div>
       ${M.fields.filter(f => !f.legacy || v[f.k]).map(f => field(f) + fishExtra(f)).join('')}
+      ${key === 'carservices' ? (+v.spent > 0 ? `<button type="button" class="btn ghost" disabled>Added to spend (R ${(+v.spent).toFixed(2)})</button>` : '<button type="button" class="btn ghost" id="tospend">Add to spend</button>') : ''}
       ${key === 'carissues' && (v.status || 'Open') !== 'Repaired' ? '<button type="button" class="btn ghost" id="fixit">Mark as repaired today</button>' : ''}
       ${key === 'cars' && v.licence ? '<button type="button" class="btn ghost" id="renew">I renewed the licence: move expiry to next year</button>' : ''}
       ${key === 'appliances' && (v.bought && +v.months) ? `<div class="note">${status(v).key === 'under' ? 'Under warranty until ' + fmt(status(v).end) + '.' : 'The warranty ran out on ' + fmt(status(v).end) + '.'}</div>` : ''}
@@ -731,7 +732,7 @@ async function form(key, M, arg, pre) {
     if (f.t === 'items') { v[f.k] = [...box.querySelectorAll('[data-it]')].map(r => ({ d: r.querySelector('.it-d').value.trim(), k: r.querySelector('.it-k').value, a: r.querySelector('.it-a').value.trim() })); return; } const e = box.querySelector('#f_' + f.k); if (e) v[f.k] = e.value; });
   function bind(box) {
     const redraw = () => { grab(box); draw(document); };
-    const tot = () => { const e = box.querySelector('#ittot'); if (!e) return; const n = [...box.querySelectorAll('.it-a')].reduce((s, i) => s + (parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0), 0); e.textContent = n ? 'Items add up to R ' + n.toLocaleString('en-ZA', { maximumFractionDigits: 2 }) + '. This fills the total price if you leave it empty.' : ''; };
+    const tot = () => { const e = box.querySelector('#ittot'); if (!e) return; const n = [...box.querySelectorAll('.it-a')].reduce((s, i) => s + (parseFloat(i.value.replace(/\s/g, '').replace(',', '.')) || 0), 0); e.textContent = n ? 'Items add up to R ' + n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '. This fills the total price if you leave it empty.' : ''; };
     box.querySelectorAll('.it-a').forEach(i => i.addEventListener('input', tot)); tot();
     box.querySelectorAll('[data-itadd]').forEach(b => b.addEventListener('click', () => { grab(box); (v[b.dataset.itadd] = v[b.dataset.itadd] || []).push({ d: '', k: 'Part', a: '' }); draw(document); setTimeout(() => { const l = document.querySelectorAll('.it-d'); l[l.length - 1]?.focus(); }, 0); }));
     box.querySelectorAll('[data-itrm]').forEach(b => b.addEventListener('click', () => { grab(box); const f = M.fields.find(f => f.t === 'items'); v[f.k].splice(+b.dataset.itrm, 1); draw(document); }));
@@ -745,6 +746,19 @@ async function form(key, M, arg, pre) {
     });
     const nameNow = () => ((box.querySelector('#f_name') || {}).value || '').trim();
     const aq = () => (key === 'games' ? ['name', 'brand', 'platform'] : key === 'recipes' ? ['name'] : key === 'collectables' ? ['name', 'series'] : ['name', 'brand', 'model']).map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' ');
+    const ts = box.querySelector('#tospend'); if (ts) ts.addEventListener('click', async () => {
+      grab(box);
+      const num = t => parseFloat(String(t ?? '').replace(/\s/g, '').replace(',', '.'));
+      let amt = num(v.price); if (!(amt > 0)) amt = (v.items || []).reduce((a, x) => a + (num(x.a) || 0), 0);
+      if (!String(v.car || '').trim()) { toast('Pick the car first'); return; }
+      if (!String(v.workshop || '').trim()) { toast('Fill in the workshop first, it is used as the store'); return; }
+      if (!(amt > 0)) { toast('Fill in the total price first'); return; }
+      if (!v.date) { toast('Fill in the date first'); return; }
+      amt = Math.round(amt * 100) / 100; ts.disabled = true;
+      const cat = await H.addSpend({ car: v.car, store: String(v.workshop).trim(), amount: amt, date: v.date });
+      v.spent = amt; if (editing) await db.put('records', { ...editing, spent: amt });
+      toast(`Added R ${amt.toFixed(2)} to spend under ${cat}`); draw(document);
+    });
     const pi = box.querySelector('#pimg'); if (pi) pi.addEventListener('click', e => { const q = ['colour', 'brand', 'code'].map(k => ((box.querySelector('#f_' + k) || {}).value || '').trim()).filter(Boolean).join(' '); if (!q) { e.preventDefault(); toast('Type the colour name first'); return; } pi.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' paint colour swatch'); });
     const ai = box.querySelector('#aimg'); if (ai) ai.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } ai.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + (key === 'recipes' ? ' recipe' : '')); });
     const am = box.querySelector('#aman'); if (am) am.addEventListener('click', e => { const q = aq(); if (!q) { e.preventDefault(); toast('Type the name first'); return; } am.href = 'https://www.google.com/search?q=' + encodeURIComponent(q + (key === 'games' ? (((box.querySelector('#f_platform') || {}).value || '') === 'Board game' ? ' rules pdf' : ' manual pdf') : key === 'collectables' ? ' instructions' : key === 'recipes' ? ' recipe' : ' user manual pdf')); });
@@ -827,16 +841,17 @@ async function form(key, M, arg, pre) {
             if (!x.d && !x.a) continue;
             const n = x.a === '' ? '' : parseFloat(String(x.a).replace(/\s/g, '').replace(',', '.'));
             if (n !== '' && !Number.isFinite(n)) { toast(`Amount for "${x.d || 'item'}" must be a number`); return; }
-            rec[f.k].push({ d: x.d, k: x.k, a: n });
+            rec[f.k].push({ d: x.d, k: x.k, a: n === '' ? n : Math.round(n * 100) / 100 });
           }
           continue;
         }
         let x = String(v[f.k] ?? '').trim();
         if (f.t === 'number' || f.t === 'money') {
-          if (x) { const n = parseFloat(x.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n)) { toast(`${f.l} must be a number`); return; } x = n; }
+          if (x) { const n = parseFloat(x.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n)) { toast(`${f.l} must be a number`); return; } x = f.t === 'money' ? Math.round(n * 100) / 100 : n; }
         }
         rec[f.k] = x;
       }
+      if (key === 'carservices' && +v.spent > 0) rec.spent = +v.spent;
       if (Array.isArray(rec.items) && rec.price === '') { const sum = rec.items.reduce((a, x) => a + (+x.a || 0), 0); if (sum) rec.price = Math.round(sum * 100) / 100; }
       for (const f of M.fields.filter(f => f.t === 'file')) {
         const old = editing ? editing[f.k] : null;

@@ -11,8 +11,9 @@ import * as hr from './hours.js';
 import * as md from './medical.js';
 import * as sh from './shop.js';
 import * as el from './elec.js';
+import * as cy from './cycle.js';
 import { tabsBar, bindPanes } from './ui.js';
-const BUILD = 94;  // matches VERSION in sw.js
+const BUILD = 96;  // matches VERSION in sw.js
 
 let PAYDAY = 1, PERIODS = [];
 let EXTRA = [];
@@ -1077,7 +1078,7 @@ function showLock() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home: Home, food: Food, hub: Hub, elec: a => el.screen(a), rooms: Rooms, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id, x), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), shop: (a, b) => sh.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
+const ROUTES = { home: Home, food: Food, hub: Hub, cycle: (x, y) => cy.screen(x, y), elec: a => el.screen(a), rooms: Rooms, cars: () => Hub('cars'), expenses: Expenses, spend: Spend, more: More, m: (k, id, x) => k === 'notes' ? nt.screen(id, x) : rec.screen(k, id, x), grades: (a, b) => gr.screen(a, b), hours: (a, b, c) => hr.screen(a, b, c), medical: (a, b, c) => md.screen(a, b, c), shop: (a, b) => sh.screen(a, b), import: ImportScreen, period: Period, categories: Categories, stores: Stores, backup: Backup, lock: LockSettings, games: Games, mc: (a, b) => mc.screen(a, b), kitchen: a => kt.screen(a) };
 const TABS = [['home', 'Home', 'home'], ['expenses', 'Spend', 'spend'], ['hours', 'Work', 'clock'], ['games', 'Games', 'games'], ['more', 'More', 'more']];
 const TAB_OF = { home: 'home', expenses: 'expenses', spend: 'expenses', hours: 'hours', games: 'games', mc: 'games' };
 async function render(keepScroll) {
@@ -1109,6 +1110,15 @@ async function render(keepScroll) {
   const RC = { esc, svg, ICON, toast, MON, today, shrink,
     stores: async () => { const c = {}; (await expenses()).forEach(e => { c[e.store] = (c[e.store] || 0) + 1; }); const seen = new Set(Object.keys(c).map(x => x.toLowerCase())); return [...Object.keys(c).sort((p, q) => p.localeCompare(q)), ...EXTRA.filter(x => !seen.has(x.toLowerCase()))].sort((p, q) => p.localeCompare(q)); },
     addStore: async name => { const n = String(name).trim(), l = n.toLowerCase(); if (!n || EXTRA.some(x => x.toLowerCase() === l) || (await expenses()).some(e => e.store.toLowerCase() === l)) return; EXTRA.push(n); await db.setSetting('extraStores', EXTRA); } };
+  RC.addSpend = async o => {
+    const all = await db.getAll('expenses'), car = String(o.car || '').trim(), words = car.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    const hit = c => /maint/i.test(c) && (c.toLowerCase().includes(car.toLowerCase()) || words.some(w => c.toLowerCase().includes(w)));
+    let cat = CATS.find(hit) || all.map(e => e.category).find(hit);
+    if (!cat) { cat = car ? car + ' maintenance' : 'Car maintenance'; }
+    if (!CATS.includes(cat)) { CATS.push(cat); await saveCats(); }
+    await db.add('expenses', { amount: Math.round(o.amount * 100) / 100, store: o.store, category: cat, date: o.date, note: '', receiptId: null, created: Date.now() });
+    return cat;
+  };
   rec.init(RC);
   el.init({ esc, svg, ICON, db, toast, render, stores: RC.stores, addExpense: async (amount, note) => {
     const store = (await db.getSetting('elecStore', 'Electricity (prepaid)')) || 'Electricity (prepaid)', all = await db.getAll('expenses');
@@ -1123,6 +1133,7 @@ async function render(keepScroll) {
   kt.init({ esc, svg, ICON });
   nt.init({ esc, svg, ICON, db, toast, today, shrink });
   hr.init({ esc, svg, ICON, db, toast, today, render });
+  cy.init({ esc, svg, ICON, db, toast, today, render });
   md.init({ esc, svg, ICON, db, toast, today, render, money });
   gr.init({ esc, svg, ICON, toast, MON, today, shrink, render: k => render(k) });
   if ('serviceWorker' in navigator) {
