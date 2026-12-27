@@ -42,7 +42,7 @@ async function hub() {
     <div class="list">
     ${it('#/medical/claims', 'Medical aid claims', `${claims.length} saved${claims.length ? ', approved this year ' + R(appr) : ''}`)}
     ${it('#/medical/savings', 'Medical savings', `Balance ${R(bal)}`)}
-    ${it('#/cycle', 'MC Tracker', 'Cycle log and fertile days, password protected')}
+    ${it('#/cycle', 'MC Tracker', 'Private')}
     ${it('#/medical/wellness', 'Wellness day', last ? `${wl.length} saved, last at age ${last.age}` : 'Yearly checkups at work')}</div>
     <span class="note">Medical savings are not part of your budget, so they are kept out of Expenses.</span>` };
 }
